@@ -142,16 +142,16 @@ describe('layout, menu e permissões', () => {
     expect(await screen.findByPlaceholderText('seu@email.com')).toBeTruthy()
   })
 
-  it('supervisor: só as telas dele e o app de entregas', async () => {
+  it('supervisor: todas as telas do admin e o app de entregas', async () => {
     logar({ ...USUARIO, papel: 'SUPERVISOR' })
     fake.quando('GET /pedidos', { nada: 1 })
     window.history.pushState({}, '', '/usuarios')
     render(<App />)
     const menu = await screen.findByRole('navigation')
-    expect(within(menu).queryByText('Usuários')).toBeNull()
-    expect(within(menu).getByText('Fornecedores')).toBeTruthy()
+    expect(within(menu).getByText('Usuários')).toBeTruthy()
+    expect(within(menu).getByText('Produtos')).toBeTruthy()
     expect(screen.getByRole('link', { name: /Minhas entregas/ })).toBeTruthy()
-    await waitFor(() => expect(window.location.pathname).toBe('/'))
+    expect(window.location.pathname).toBe('/usuarios')
   })
 
   it('visão geral: só dashboard e metas', async () => {

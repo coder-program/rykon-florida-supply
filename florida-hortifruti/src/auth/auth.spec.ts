@@ -176,6 +176,8 @@ describe('acesso', () => {
     expect(guard(['ADMINISTRADOR']).canActivate(contexto('VENDEDOR'))).toBe(false);
     expect(guard(['ADMINISTRADOR']).canActivate(contexto())).toBe(false);
     expect(guard(['ADMINISTRADOR']).canActivate(contexto('ADMINISTRADOR'))).toBe(true);
+    expect(guard(['ADMINISTRADOR']).canActivate(contexto('SUPERVISOR'))).toBe(true);
+    expect(guard(['ADMINISTRATIVO']).canActivate(contexto('SUPERVISOR'))).toBe(false);
     // Revendedor que também é motorista passa nas rotas do motorista
     const hugo = {
       getHandler: () => null,

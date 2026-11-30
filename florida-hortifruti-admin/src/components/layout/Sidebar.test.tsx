@@ -50,13 +50,13 @@ describe('Menu lateral', () => {
     expect(screen.getByTestId('rota').textContent).toBe('/pedidos')
   })
 
-  it('supervisor vê as telas dele e o app de entregas', async () => {
+  it('supervisor vê todas as telas e o app de entregas', async () => {
     logar({ ...USUARIO, papel: 'SUPERVISOR' })
     fake.quando('GET /pedidos', { nada: 1 })
     renderTela(<Sidebar open={false} onClose={() => {}} />)
     expect(await screen.findByText('Minhas entregas')).toBeTruthy()
-    expect(screen.queryByText('Usuários')).toBeNull()
-    expect(screen.queryByText('Produtos')).toBeNull()
+    expect(screen.getByText('Usuários')).toBeTruthy()
+    expect(screen.getByText('Produtos')).toBeTruthy()
     expect(document.body.style.overflow).toBe('')
   })
 

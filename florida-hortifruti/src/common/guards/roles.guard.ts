@@ -23,6 +23,12 @@ export class RolesGuard implements CanActivate {
     const { user } = context.switchToHttp().getRequest();
     // Revendedor que também é motorista passa nas rotas liberadas para motorista
     if (user?.motorista && papeisPermitidos.includes(PapelUsuario.MOTORISTA)) return true;
+    // Supervisor (Cesar) tem tudo que o administrador tem
+    if (
+      user?.papel === PapelUsuario.SUPERVISOR &&
+      papeisPermitidos.includes(PapelUsuario.ADMINISTRADOR)
+    )
+      return true;
     return papeisPermitidos.includes(user?.papel);
   }
 }

@@ -77,9 +77,8 @@ describe('valorPorExtenso (recibo)', () => {
 })
 
 describe('rotasPermitidas', () => {
-  it('supervisor e TV têm telas limitadas; admin não', () => {
-    expect(rotasPermitidas('SUPERVISOR')).toContain('/pedidos')
-    expect(rotasPermitidas('SUPERVISOR')).not.toContain('/usuarios')
+  it('TV tem telas limitadas; admin e supervisor não', () => {
+    expect(rotasPermitidas('SUPERVISOR')).toBeNull()
     expect(rotasPermitidas('VISAO_GERAL')).toEqual(['/', '/metas'])
     expect(rotasPermitidas('ADMINISTRADOR')).toBeNull()
   })

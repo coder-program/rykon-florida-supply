@@ -678,7 +678,7 @@ export function UsuariosPage() {
               onChange={(e) => set('papel', e.target.value)}
             >
               <option value="VENDEDOR">Vendedor</option>
-              <option value="SUPERVISOR">Supervisor (vendedor + compras)</option>
+              <option value="SUPERVISOR">Supervisor (acesso de administrador)</option>
               <option value="VISAO_GERAL">Visão geral (TV: dashboard e metas)</option>
               <option value="MOTORISTA">Motorista</option>
               <option value="REVENDEDOR">Revendedor (compra para revender)</option>

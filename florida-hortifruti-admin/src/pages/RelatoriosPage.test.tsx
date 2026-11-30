@@ -224,7 +224,7 @@ describe('Relatórios', () => {
   })
 
   it('usuário sem financeiro não busca vendedores', async () => {
-    logar({ id: 'v1', nome: 'Cesar', email: 'c@x', papel: 'SUPERVISOR' })
+    logar({ id: 'v1', nome: 'Ana', email: 'a@x', papel: 'VENDEDOR' })
     renderTela(<RelatoriosPage />)
     await screen.findByText('#000181')
     expect(fake.feitas('GET', '/usuarios')).toHaveLength(0)

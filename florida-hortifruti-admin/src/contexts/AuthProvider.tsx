@@ -55,7 +55,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         login,
         logout,
         isAdmin: usuario?.papel === 'ADMINISTRADOR',
-        isFinanceiro: ['ADMINISTRATIVO', 'ADMINISTRADOR'].includes(usuario?.papel ?? ''),
+        isFinanceiro: ['ADMINISTRATIVO', 'ADMINISTRADOR', 'SUPERVISOR'].includes(
+          usuario?.papel ?? '',
+        ),
         isSupervisor: usuario?.papel === 'SUPERVISOR',
         isVisaoGeral: usuario?.papel === 'VISAO_GERAL',
       }}

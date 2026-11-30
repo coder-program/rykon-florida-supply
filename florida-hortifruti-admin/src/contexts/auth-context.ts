@@ -12,7 +12,7 @@ export interface AuthCtx {
   logout: () => void
   isAdmin: boolean
   isFinanceiro: boolean
-  // Vendedor que faz as compras: só as telas de ROTAS_SUPERVISOR
+  // Cesar: acesso de administrador + app de entregas (manda foto ao entregar)
   isSupervisor: boolean
   // TV do salão: só Dashboard e Metas (ROTAS_VISAO_GERAL), atualizando sozinha
   isVisaoGeral: boolean
