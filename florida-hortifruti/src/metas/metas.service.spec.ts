@@ -99,27 +99,57 @@ describe('MetasService', () => {
 
   it('valores: lista, define (substitui no mesmo dia) e remove', async () => {
     prisma.metaValor.findMany.mockResolvedValue([
-      { id: 'v', valor: '100', vigenteDesde: dia('2026-11-01'), criadoEm: 'c' },
+      {
+        id: 'v',
+        valor: '100',
+        vigenteDesde: dia('2026-11-01'),
+        taxaCorrecaoMensal: '1.2',
+        criadoEm: 'c',
+      },
     ]);
     expect(await service.valores()).toEqual([
-      { id: 'v', valor: 100, vigenteDesde: '2026-11-01', criadoEm: 'c' },
+      { id: 'v', valor: 100, vigenteDesde: '2026-11-01', taxaCorrecaoMensal: 1.2, criadoEm: 'c' },
     ]);
 
     await service.definirValor({ valor: 120 } as any, 'u');
     expect(prisma.metaValor.create.mock.calls[0][0].data).toEqual({
       valor: 120,
       vigenteDesde: dia('2026-11-18'),
+      taxaCorrecaoMensal: 1.2,
       criadoPorId: 'u',
     });
     prisma.metaValor.findFirst.mockResolvedValue({ id: 'v' });
-    await service.definirValor({ valor: 150, vigenteDesde: '2026-11-01' } as any, 'u');
+    await service.definirValor(
+      { valor: 150, vigenteDesde: '2026-11-01', taxaCorrecaoMensal: 0.8 } as any,
+      'u',
+    );
     expect(prisma.metaValor.update.mock.calls[0][0]).toMatchObject({
       where: { id: 'v' },
-      data: { valor: 150 },
+      data: { valor: 150, taxaCorrecaoMensal: 0.8 },
     });
 
     await service.removerValor('v');
     expect(prisma.metaValor.deleteMany).toHaveBeenCalledWith({ where: { id: 'v' } });
+  });
+
+  it('suplementações: período, perda estimada e taxa da meta vigente', async () => {
+    prisma.metaValor.findMany.mockResolvedValue([
+      { valor: 1250, vigenteDesde: dia('2026-11-10'), taxaCorrecaoMensal: '0.6' },
+    ]);
+    prisma.metaAbatimento.findMany.mockResolvedValue([
+      { data: dia('2026-11-05'), valor: '2000', motivo: 'Aporte' },
+      { data: dia('2026-11-14'), valor: '1500', motivo: 'Aporte 2' },
+    ]);
+    const r = await service.suplementacoes();
+    expect(prisma.metaAbatimento.findMany.mock.calls[0][0].where).toEqual({
+      batida: false,
+      valor: { gt: 0 },
+    });
+    // 05/11: antes da meta, vale 1,2%; 14/11 em andamento até hoje (18/11), taxa 0,6%
+    expect(r.itens[0]).toMatchObject({ dataFinal: '2026-11-14', dias: 9, taxaMensal: 1.2 });
+    expect(r.itens[1]).toMatchObject({ dataFinal: null, emAndamento: true, dias: 4 });
+    expect(r.itens[1].taxaMensal).toBe(0.6);
+    expect(r.resumo).toEqual({ total: 3500, quantidade: 2, perdaTotal: 8.4, taxaAtual: 0.6 });
   });
 
   it('período do relatório: cruza meses e filtra os dias', async () => {

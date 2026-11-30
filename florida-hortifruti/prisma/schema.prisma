@@ -328,23 +328,23 @@ model Pedido {
   necessitaRecibo Boolean @default(false)
   observacoes     String?
 
-  entregueEm          DateTime?
-  recebidoPor         String?
-  observacaoEntrega   String?
-  fotoEntrega         String?   @db.Text
+  entregueEm                 DateTime?
+  recebidoPor                String?
+  observacaoEntrega          String?
+  fotoEntrega                String?   @db.Text
   // Pedido de revendedor: preço que ele cobra do cliente dele, por produto ({ produtoId: valor }).
   // Só para o controle dele; os itens levam o preço da Flórida para ele
-  precosRevenda       Json?
+  precosRevenda              Json?
   // Revendedor vendeu abaixo do preço sugerido: "Aguardando autorização" até o
   // administrador/financeiro aprovar (a aprovação é a autorização)
-  aguardandoAutorizacaoPreco Boolean @default(false)
+  aguardandoAutorizacaoPreco Boolean   @default(false)
   // Posição na rota do entregador, definida pelo supervisor; nulo = ordem em que ficou pronto
-  ordemRota           Int?
+  ordemRota                  Int?
   // Meia-noite UTC do dia previsto (mesma base da dataVencimento)
-  dataPrevistaEntrega DateTime?
+  dataPrevistaEntrega        DateTime?
   // Imprevisto na entrega; preenchido = "Entrega com problema" até ser resolvido ou entregue
-  problemaEntrega     String?
-  problemaEntregaEm   DateTime?
+  problemaEntrega            String?
+  problemaEntregaEm          DateTime?
 
   criadoEm     DateTime @default(now())
   atualizadoEm DateTime @updatedAt
@@ -701,11 +701,13 @@ model LogAuditoria {
 
 // Meta diária de lucro: valor base com histórico (cada valor vale a partir de uma data)
 model MetaValor {
-  id           String   @id @default(uuid())
-  valor        Decimal  @db.Decimal(10, 2)
-  vigenteDesde DateTime @db.Date
-  criadoPorId  String?
-  criadoEm     DateTime @default(now())
+  id                 String   @id @default(uuid())
+  valor              Decimal  @db.Decimal(10, 2)
+  vigenteDesde       DateTime @db.Date
+  // Correção mensal (%) do valor, composta e proporcional aos dias desde a vigência
+  taxaCorrecaoMensal Decimal  @default(1.2) @db.Decimal(5, 2)
+  criadoPorId        String?
+  criadoEm           DateTime @default(now())
 
   @@index([vigenteDesde])
   @@map("metas_valor")

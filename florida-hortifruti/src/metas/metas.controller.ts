@@ -67,6 +67,17 @@ export class MetasController {
     return this.service.valores();
   }
 
+  @Get('suplementacoes')
+  @Roles(
+    PapelUsuario.ADMINISTRADOR,
+    PapelUsuario.ADMINISTRATIVO,
+    PapelUsuario.SUPERVISOR,
+    PapelUsuario.VISAO_GERAL,
+  )
+  suplementacoes() {
+    return this.service.suplementacoes();
+  }
+
   @Post('valores')
   @Roles(PapelUsuario.ADMINISTRADOR, PapelUsuario.ADMINISTRATIVO, PapelUsuario.SUPERVISOR)
   definirValor(@Body() dto: DefinirValorMetaDto, @Request() req: any) {

@@ -4,7 +4,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AlertTriangle,
   CalendarOff,
-  CheckCircle2,
+  ChevronRight,
+  Coins,
   FileSpreadsheet,
   FileText,
   Target,
@@ -34,11 +35,14 @@ type DiaMeta = {
   motivoSemMeta?: 'DOMINGO' | 'SEM_META' | 'SEM_VALOR'
   motivo?: string | null
   base: number
+  reajuste: number // correção mensal acumulada até o dia
+  metaOriginal: number // base + reajuste
   acumulado: number
   meta: number
   falta: number
   saldo: number // o que o dia deixou: > 0 sobra (alívio), < 0 faltou
   atingida: boolean
+  status: 'ATINGIDA' | 'COMPENSADA' | 'NAO_ATINGIDA' | null
   emAndamento: boolean
   abatimento: number
   marcadaBatida: boolean
@@ -53,7 +57,23 @@ type MesResponse = {
 }
 
 type HojeResponse = DiaMeta & { percentual: number }
-type ValorMeta = { id: string; valor: number; vigenteDesde: string }
+type ValorMeta = { id: string; valor: number; vigenteDesde: string; taxaCorrecaoMensal: number }
+type Suplementacao = {
+  data: string
+  valor: number
+  motivo: string
+  dataFinal: string | null
+  emAndamento: boolean
+  dias: number
+  taxaMensal: number
+  perdaEstimada: number
+  valorReal: number
+}
+type SuplementacoesResponse = {
+  hoje: string
+  itens: Suplementacao[]
+  resumo: { total: number; quantidade: number; perdaTotal: number; taxaAtual: number }
+}
 type DiaSemMeta = { data: string; motivo: string | null }
 
 const SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']
@@ -84,16 +104,53 @@ const MOTIVO_SEM_META: Record<string, string> = {
   SEM_VALOR: 'Meta não definida',
 }
 
-// Acumulado vindo dos dias anteriores: > 0 faltou (vermelho), < 0 sobrou (verde, alívio)
-function Acumulado({ valor }: { valor: number }) {
-  if (!valor) return null
+// Cores da identidade da Flórida, usadas só nos valores (fundo continua limpo)
+const COR = {
+  verdeEscuro: 'text-[#103B28]', // lucro realizado e metas atingidas
+  verdeClaro: 'text-[#4E8A1E]', // saldos positivos e créditos
+  vinho: 'text-[#6B1F38]', // meta ajustada
+  laranja: 'text-[#D9540B]', // metas compensadas
+  vermelho: 'text-red-600', // saldos negativos e metas não atingidas
+}
+
+const STATUS_META = {
+  ATINGIDA: { label: 'Meta atingida', className: 'bg-[#103B28]/10 text-[#103B28]' },
+  COMPENSADA: { label: 'Meta compensada', className: 'bg-[#D9540B]/10 text-[#D9540B]' },
+  NAO_ATINGIDA: { label: 'Meta não atingida', className: 'bg-red-50 text-red-600' },
+} as const
+
+const pct = (n: number) => `${n.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`
+
+// Saldo: > 0 crédito (verde-claro), < 0 falta (vermelho)
+function Saldo({ valor }: { valor: number }) {
+  if (!valor) return <span className="text-gray-400">{formatBRL(0)}</span>
   return valor > 0 ? (
-    <span className="block text-[11px] font-medium text-red-600">
-      +{formatBRL(valor)} que faltou antes
-    </span>
+    <span className={cn('font-medium', COR.verdeClaro)}>+{formatBRL(valor)}</span>
   ) : (
-    <span className="block text-[11px] font-medium text-green-700">
-      −{formatBRL(-valor)} de sobra antes
+    <span className={cn('font-medium', COR.vermelho)}>−{formatBRL(-valor)}</span>
+  )
+}
+
+function StatusDia({ d }: { d: DiaMeta }) {
+  if (!d.temMeta) {
+    return (
+      <span className="text-xs text-gray-400">
+        {MOTIVO_SEM_META[d.motivoSemMeta ?? '']}
+        {d.motivo ? ` — ${d.motivo}` : ''}
+      </span>
+    )
+  }
+  if (!d.status) return <span className="text-xs text-gray-600">Em andamento</span>
+  const s = STATUS_META[d.status]
+  return (
+    <span
+      className={cn(
+        'inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap',
+        s.className,
+      )}
+    >
+      {s.label}
+      {d.emAndamento && ' · hoje'}
     </span>
   )
 }
@@ -131,46 +188,37 @@ function relatorioMetas(p: PeriodoResponse): Relatorio {
       {
         titulo: 'Dias',
         headers: [
-          'Dia',
-          'Meta base',
-          'Acumulado anterior',
-          'Meta do dia',
-          'Lucro',
-          'Abatimento',
-          'Saldo do dia',
-          'Resultado',
+          'Data',
+          'Meta diária original',
+          'Saldo acumulado anterior',
+          'Meta ajustada',
+          'Lucro realizado',
+          'Saldo acumulado final',
+          'Status',
         ],
-        moeda: [1, 2, 3, 4, 5, 6],
+        moeda: [1, 2, 3, 4, 5],
+        // Saldo > 0 = crédito; < 0 = falta (o acumulado interno tem o sinal inverso)
         linhas: p.dias.map((d) => [
           dataCurta(d.data),
-          d.temMeta ? d.base : '—',
-          d.temMeta ? d.acumulado : '—',
+          d.temMeta ? d.metaOriginal : '—',
+          -d.acumulado,
           d.temMeta ? d.meta : '—',
           d.lucro,
-          d.marcadaBatida ? 'Marcada batida' : d.abatimento || '—',
-          d.temMeta ? d.saldo : '—',
+          d.saldo,
           !d.temMeta
             ? `${MOTIVO_SEM_META[d.motivoSemMeta ?? ''] ?? ''}${d.motivo ? ` — ${d.motivo}` : ''}`
-            : d.emAndamento
-              ? 'Em andamento'
-              : d.atingida
-                ? 'Batida'
-                : 'Não batida',
+            : d.status
+              ? STATUS_META[d.status].label
+              : 'Em andamento',
         ]),
-        // Acumulado > 0 = faltou antes (vermelho); saldo > 0 = sobrou no dia (verde)
-        cores: p.dias.map((d) =>
-          d.temMeta
-            ? [
-                undefined,
-                undefined,
-                corSinal(-d.acumulado),
-                undefined,
-                undefined,
-                undefined,
-                corSinal(d.saldo),
-              ]
-            : [],
-        ),
+        cores: p.dias.map((d) => [
+          undefined,
+          undefined,
+          corSinal(-d.acumulado),
+          undefined,
+          undefined,
+          corSinal(d.saldo),
+        ]),
       },
     ],
   }
@@ -269,6 +317,13 @@ export function MetasPage() {
     queryFn: () => api.get('/metas/valores').then((r) => r.data),
   })
 
+  const { data: suplementacoes } = useQuery<SuplementacoesResponse>({
+    queryKey: ['metas-suplementacoes'],
+    queryFn: () => api.get('/metas/suplementacoes').then((r) => r.data),
+  })
+  const [verSuplementacoes, setVerSuplementacoes] = useState(false)
+  const suplementacaoAtual = suplementacoes?.itens.at(-1)
+
   const { data: diasSemMeta = [] } = useQuery<DiaSemMeta[]>({
     queryKey: ['metas-dias-sem-meta', mesSelecionado],
     queryFn: () =>
@@ -281,19 +336,27 @@ export function MetasPage() {
     qc.invalidateQueries({ queryKey: ['metas-mes'] })
     qc.invalidateQueries({ queryKey: ['metas-valores'] })
     qc.invalidateQueries({ queryKey: ['metas-dias-sem-meta'] })
+    qc.invalidateQueries({ queryKey: ['metas-suplementacoes'] })
   }
 
   // ---------- definir valor ----------
   const [valor, setValor] = useState<number | ''>('')
   const [vigenteDesde, setVigenteDesde] = useState('')
+  const [taxa, setTaxa] = useState('1,2')
   const desde = vigenteDesde || hojeStr
   const retroativo = !!hojeStr && desde < hojeStr
 
   const salvarValor = useMutation({
-    mutationFn: () => api.post('/metas/valores', { valor: Number(valor), vigenteDesde: desde }),
+    mutationFn: () =>
+      api.post('/metas/valores', {
+        valor: Number(valor),
+        vigenteDesde: desde,
+        taxaCorrecaoMensal: Number(taxa.replace(',', '.')) || 0,
+      }),
     onSuccess: () => {
       setValor('')
       setVigenteDesde('')
+      setTaxa('1,2')
       atualizar()
     },
   })
@@ -399,27 +462,41 @@ export function MetasPage() {
                   <p className="mt-2 text-4xl font-bold tracking-tight md:text-5xl">
                     {formatBRL(hoje.meta)}
                   </p>
-                  <p className="mt-1 text-sm text-white/70">
-                    {formatBRL(hoje.base)} de meta
-                    {hoje.acumulado > 0 && (
-                      <>
-                        {' '}
-                        +{' '}
-                        <span className="font-semibold text-red-300">
-                          {formatBRL(hoje.acumulado)} que faltou antes
-                        </span>
-                      </>
+                  {/* Meta base + reajuste mensal = corrigida; saldo anterior soma ou abate à parte */}
+                  <dl className="mt-3 grid max-w-xl grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-4">
+                    <div>
+                      <dt className="text-[11px] text-white/60">Meta diária base</dt>
+                      <dd className="font-semibold">{formatBRL(hoje.base)}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] text-white/60">Reajuste acumulado</dt>
+                      <dd className="font-semibold text-amber-200">
+                        + {formatBRL(hoje.reajuste ?? 0)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] text-white/60">Meta corrigida</dt>
+                      <dd className="font-semibold">{formatBRL(hoje.metaOriginal ?? hoje.base)}</dd>
+                    </div>
+                    {hoje.acumulado !== 0 && (
+                      <div>
+                        <dt className="text-[11px] text-white/60">
+                          {hoje.acumulado > 0
+                            ? 'Metas anteriores não atingidas'
+                            : 'Crédito anterior'}
+                        </dt>
+                        <dd
+                          className={cn(
+                            'font-semibold',
+                            hoje.acumulado > 0 ? 'text-red-300' : 'text-green-200',
+                          )}
+                        >
+                          {hoje.acumulado > 0 ? '+ ' : '− '}
+                          {formatBRL(Math.abs(hoje.acumulado))}
+                        </dd>
+                      </div>
                     )}
-                    {hoje.acumulado < 0 && (
-                      <>
-                        {' '}
-                        −{' '}
-                        <span className="font-semibold text-green-200">
-                          {formatBRL(-hoje.acumulado)} de sobra antes
-                        </span>
-                      </>
-                    )}
-                  </p>
+                  </dl>
                 </>
               ) : (
                 <p className="mt-3 max-w-md text-sm text-white/80">
@@ -450,6 +527,45 @@ export function MetasPage() {
                     {hoje.atingida ? 'Batida! 🎉' : formatBRL(hoje.falta)}
                   </p>
                 </div>
+                {suplementacaoAtual && (
+                  <div className="col-span-2 rounded-2xl bg-white/10 px-4 py-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="flex items-center gap-1.5 text-[11px] font-semibold text-white/80">
+                        <Coins className="h-4 w-4 text-amber-300" /> Suplementação da meta diária
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setVerSuplementacoes(true)}
+                        className="inline-flex items-center gap-1 rounded-full border border-white/40 px-2.5 py-1 text-[11px] font-semibold hover:bg-white/10"
+                      >
+                        Ver histórico <ChevronRight className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                    <div className="mt-1.5 flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
+                      <div>
+                        <p className="text-lg font-semibold">
+                          {formatBRL(suplementacaoAtual.valor)}
+                        </p>
+                        <p className="text-[11px] text-white/60">
+                          {dataBR(suplementacaoAtual.data)} · há {suplementacaoAtual.dias}{' '}
+                          {suplementacaoAtual.dias === 1 ? 'dia' : 'dias'}
+                        </p>
+                      </div>
+                      <div className="text-right text-[11px] text-white/60">
+                        Perda estimada ({pct(suplementacaoAtual.taxaMensal)} a.m.)
+                        <p className="text-sm font-semibold text-red-300">
+                          − {formatBRL(suplementacaoAtual.perdaEstimada)}
+                        </p>
+                      </div>
+                      <div className="text-right text-[11px] text-white/60">
+                        Valor real estimado
+                        <p className="text-sm font-semibold text-green-200">
+                          {formatBRL(suplementacaoAtual.valorReal)}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -482,7 +598,7 @@ export function MetasPage() {
             <CardContent className="space-y-4">
               {podeEditarMeta ? (
                 <form onSubmit={submitValor} className="space-y-3">
-                  <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="grid gap-3 sm:grid-cols-3">
                     <MoneyInput
                       label="Meta de lucro por dia (R$)"
                       value={valor}
@@ -496,7 +612,18 @@ export function MetasPage() {
                       onChange={(e) => setVigenteDesde(e.target.value)}
                       required
                     />
+                    <Input
+                      label="Correção mensal (%)"
+                      inputMode="decimal"
+                      value={taxa}
+                      onChange={(e) => setTaxa(e.target.value.replace(/[^\d,.]/g, ''))}
+                      placeholder="1,2"
+                    />
                   </div>
+                  <p className="text-xs text-gray-500">
+                    A meta é corrigida todo dia por essa taxa, de forma composta e proporcional aos
+                    dias desde a data acima. Use 0 para não corrigir.
+                  </p>
                   {retroativo && (
                     <p className="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
                       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -534,7 +661,8 @@ export function MetasPage() {
                           <span className="font-semibold text-gray-900">{formatBRL(v.valor)}</span>
                           <span className="text-gray-500">
                             {' '}
-                            a partir de {dataBR(v.vigenteDesde)}
+                            a partir de {dataBR(v.vigenteDesde)} · correção{' '}
+                            {pct(v.taxaCorrecaoMensal ?? 0)} a.m.
                           </span>
                           {i === 0 && v.vigenteDesde <= hojeStr && (
                             <span className="ml-2 rounded-full bg-green-100 px-2 py-0.5 text-[11px] font-medium text-green-700">
@@ -676,13 +804,16 @@ export function MetasPage() {
               <p className="py-8 text-center text-sm text-gray-400">Nenhum dia para mostrar.</p>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[560px] text-sm">
+                <table className="w-full min-w-[880px] text-sm">
                   <thead>
                     <tr className="border-b border-gray-100 text-left text-xs text-gray-500">
-                      <th className="px-5 py-3 font-medium">Dia</th>
-                      <th className="px-3 py-3 text-right font-medium">Meta</th>
-                      <th className="px-3 py-3 text-right font-medium">Lucro</th>
-                      <th className="px-5 py-3 font-medium">Resultado</th>
+                      <th className="px-5 py-3 font-medium">Data</th>
+                      <th className="px-3 py-3 text-right font-medium">Meta diária original</th>
+                      <th className="px-3 py-3 text-right font-medium">Saldo acumulado anterior</th>
+                      <th className="px-3 py-3 text-right font-medium">Meta ajustada</th>
+                      <th className="px-3 py-3 text-right font-medium">Lucro realizado</th>
+                      <th className="px-3 py-3 text-right font-medium">Saldo acumulado final</th>
+                      <th className="px-5 py-3 font-medium">Status</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -691,11 +822,15 @@ export function MetasPage() {
                         key={d.data}
                         className={cn(
                           'border-b border-gray-50 last:border-0',
-                          !d.temMeta && 'text-gray-400',
                           d.emAndamento && 'bg-green-50/60',
                         )}
                       >
-                        <td className="px-5 py-3 font-medium whitespace-nowrap">
+                        <td
+                          className={cn(
+                            'px-5 py-3 font-medium whitespace-nowrap',
+                            !d.temMeta && 'text-gray-400',
+                          )}
+                        >
                           {dataCurta(d.data)}
                           {d.emAndamento && (
                             <span className="ml-2 rounded-full bg-ember px-2 py-0.5 text-[10px] font-semibold text-white">
@@ -703,42 +838,45 @@ export function MetasPage() {
                             </span>
                           )}
                         </td>
-                        <td className="px-3 py-3 text-right whitespace-nowrap">
+                        <td className="px-3 py-3 text-right whitespace-nowrap text-gray-800">
                           {d.temMeta ? (
                             <>
-                              {formatBRL(d.meta)}
-                              <Acumulado valor={d.acumulado} />
+                              {formatBRL(d.metaOriginal ?? d.base)}
+                              {(d.reajuste ?? 0) > 0 && (
+                                <span className="block text-[11px] text-gray-400">
+                                  {formatBRL(d.base)} + {formatBRL(d.reajuste)} reajuste
+                                </span>
+                              )}
                             </>
                           ) : (
-                            '—'
+                            <span className="text-gray-400">—</span>
                           )}
                         </td>
                         <td className="px-3 py-3 text-right whitespace-nowrap">
+                          <Saldo valor={-d.acumulado} />
+                        </td>
+                        <td
+                          className={cn(
+                            'px-3 py-3 text-right font-semibold whitespace-nowrap',
+                            COR.vinho,
+                          )}
+                        >
+                          {d.temMeta ? formatBRL(d.meta) : <span className="text-gray-400">—</span>}
+                        </td>
+                        <td
+                          className={cn(
+                            'px-3 py-3 text-right font-semibold whitespace-nowrap',
+                            COR.verdeEscuro,
+                          )}
+                        >
                           {formatBRL(d.lucro)}
+                        </td>
+                        <td className="px-3 py-3 text-right whitespace-nowrap">
+                          <Saldo valor={d.saldo} />
                         </td>
                         <td className="px-5 py-3">
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                            {!d.temMeta ? (
-                              <span className="text-xs">
-                                {MOTIVO_SEM_META[d.motivoSemMeta ?? '']}
-                                {d.motivo ? ` — ${d.motivo}` : ''}
-                              </span>
-                            ) : d.atingida ? (
-                              <span className="inline-flex items-center gap-1 text-xs font-semibold text-green-700">
-                                <CheckCircle2 className="h-4 w-4" /> Batida
-                                {d.saldo > 0 && !d.emAndamento && (
-                                  <span className="font-medium">· sobrou {formatBRL(d.saldo)}</span>
-                                )}
-                              </span>
-                            ) : d.emAndamento ? (
-                              <span className="text-xs text-gray-600">
-                                Faltam {formatBRL(d.falta)}
-                              </span>
-                            ) : (
-                              <span className="text-xs font-semibold text-red-600">
-                                Faltou {formatBRL(d.falta)}
-                              </span>
-                            )}
+                            <StatusDia d={d} />
                             {podeAbater && d.temMeta && (d.falta > 0 || !!d.motivoAbatimento) && (
                               <button
                                 type="button"
@@ -753,7 +891,7 @@ export function MetasPage() {
                             <p className="mt-0.5 text-[11px] text-gray-500">
                               {d.marcadaBatida
                                 ? 'Marcada como batida'
-                                : `Abatido ${formatBRL(d.abatimento)}`}{' '}
+                                : `Suplementação ${formatBRL(d.abatimento)}`}{' '}
                               — {d.motivoAbatimento}
                             </p>
                           )}
@@ -767,6 +905,107 @@ export function MetasPage() {
           </CardContent>
         </Card>
       </div>
+
+      <Modal
+        open={verSuplementacoes}
+        onClose={() => setVerSuplementacoes(false)}
+        title="Histórico de Suplementações da Meta Diária"
+        size="xl"
+      >
+        {suplementacoes && (
+          <div className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-4">
+              <div className="rounded-xl bg-[#103B28]/5 px-4 py-3">
+                <p className="text-xs text-gray-500">Total suplementado</p>
+                <p className={cn('text-lg font-bold', COR.verdeEscuro)}>
+                  {formatBRL(suplementacoes.resumo.total)}
+                </p>
+              </div>
+              <div className="rounded-xl bg-gray-50 px-4 py-3">
+                <p className="text-xs text-gray-500">Nº de suplementações</p>
+                <p className="text-lg font-bold text-gray-900">
+                  {suplementacoes.resumo.quantidade}
+                </p>
+              </div>
+              <div className="rounded-xl bg-gray-50 px-4 py-3">
+                <p className="text-xs text-gray-500">Taxa de correção</p>
+                <p className="text-lg font-bold text-gray-900">
+                  {pct(suplementacoes.resumo.taxaAtual)} ao mês
+                </p>
+              </div>
+              <div className="rounded-xl bg-red-50 px-4 py-3">
+                <p className="text-xs text-gray-500">Perda total estimada</p>
+                <p className="text-lg font-bold text-red-600">
+                  − {formatBRL(suplementacoes.resumo.perdaTotal)}
+                </p>
+              </div>
+            </div>
+            <div className="overflow-x-auto rounded-xl border border-gray-100">
+              <table className="w-full min-w-[820px] text-sm">
+                <thead>
+                  <tr className="bg-gray-50 text-left text-xs text-gray-500">
+                    <th className="px-4 py-2.5 font-medium">#</th>
+                    <th className="px-3 py-2.5 font-medium">Data da suplementação</th>
+                    <th className="px-3 py-2.5 text-right font-medium">Valor suplementado</th>
+                    <th className="px-3 py-2.5 font-medium">Data final</th>
+                    <th className="px-3 py-2.5 font-medium">Duração</th>
+                    <th className="px-3 py-2.5 text-right font-medium">Perda estimada</th>
+                    <th className="px-3 py-2.5 text-right font-medium">Valor real estimado</th>
+                    <th className="px-4 py-2.5 font-medium">Observação</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {suplementacoes.itens.map((s, i) => (
+                    <tr
+                      key={s.data}
+                      className={cn('border-t border-gray-50', s.emAndamento && 'bg-[#103B28]/5')}
+                    >
+                      <td className="px-4 py-2.5 font-semibold text-gray-900">{i + 1}</td>
+                      <td className="px-3 py-2.5 whitespace-nowrap">{dataBR(s.data)}</td>
+                      <td className="px-3 py-2.5 text-right font-semibold whitespace-nowrap">
+                        {formatBRL(s.valor)}
+                      </td>
+                      <td className="px-3 py-2.5 whitespace-nowrap">
+                        {s.dataFinal ? dataBR(s.dataFinal) : '—'}
+                      </td>
+                      <td className="px-3 py-2.5 whitespace-nowrap">
+                        <span className="rounded-full bg-[#4E8A1E]/10 px-2 py-0.5 text-xs font-semibold text-[#4E8A1E]">
+                          {s.dias} {s.dias === 1 ? 'dia' : 'dias'}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2.5 text-right whitespace-nowrap text-red-600">
+                        − {formatBRL(s.perdaEstimada)}
+                      </td>
+                      <td
+                        className={cn(
+                          'px-3 py-2.5 text-right font-semibold whitespace-nowrap',
+                          COR.verdeEscuro,
+                        )}
+                      >
+                        {formatBRL(s.valorReal)}
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <span className="flex flex-wrap items-center gap-2">
+                          {s.motivo}
+                          {s.emAndamento && (
+                            <span className="rounded-full bg-[#103B28] px-2 py-0.5 text-[11px] font-semibold text-white">
+                              Em andamento
+                            </span>
+                          )}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="text-xs text-gray-500">
+              Cada suplementação vale até a próxima ser registrada. A perda estimada de poder de
+              compra é a taxa mensal proporcional aos dias de duração.
+            </p>
+          </div>
+        )}
+      </Modal>
 
       <Modal
         open={!!abatendo}

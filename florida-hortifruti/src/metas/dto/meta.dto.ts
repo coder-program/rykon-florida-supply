@@ -5,6 +5,7 @@ import {
   IsOptional,
   IsString,
   Matches,
+  Max,
   MaxLength,
   Min,
 } from 'class-validator';
@@ -20,6 +21,13 @@ export class DefinirValorMetaDto {
   @IsOptional()
   @Matches(DATA, { message: 'vigenteDesde deve estar no formato AAAA-MM-DD' })
   vigenteDesde?: string;
+
+  // Correção mensal em % (1.2 = 1,2% ao mês). Sem valor = 1,2%.
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 }, { message: 'Taxa de correção inválida' })
+  @Min(0)
+  @Max(20, { message: 'Taxa de correção acima de 20% ao mês' })
+  taxaCorrecaoMensal?: number;
 }
 
 // Marcar a meta do dia como batida ou abater um valor dela, sempre com o motivo

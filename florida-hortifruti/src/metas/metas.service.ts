@@ -1,7 +1,12 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { PapelUsuario, StatusPedido } from '@prisma/client';
 import { PrismaService } from '../prisma.service';
-import { calcularMetasDoMes, diasDoMes } from './metas.calc';
+import {
+  calcularMetasDoMes,
+  diasDoMes,
+  historicoSuplementacoes,
+  type ValorVigente,
+} from './metas.calc';
 import { AbaterMetaDto, DefinirValorMetaDto, MarcarDiaSemMetaDto } from './dto/meta.dto';
 
 // O dia da meta é o dia de Brasília (o servidor roda em UTC).
@@ -20,6 +25,14 @@ function dataDoBanco(d: Date) {
 
 function paraColunaData(data: string) {
   return new Date(`${data}T00:00:00Z`);
+}
+
+function paraVigente(v: { valor: unknown; vigenteDesde: Date; taxaCorrecaoMensal: unknown }) {
+  return {
+    valor: Number(v.valor),
+    vigenteDesde: dataDoBanco(v.vigenteDesde),
+    taxaMensal: Number(v.taxaCorrecaoMensal ?? 0),
+  } satisfies ValorVigente;
 }
 
 @Injectable()
@@ -88,10 +101,7 @@ export class MetasService {
     const resultado = calcularMetasDoMes({
       dias,
       hoje,
-      valores: valores.map((v) => ({
-        valor: Number(v.valor),
-        vigenteDesde: dataDoBanco(v.vigenteDesde),
-      })),
+      valores: valores.map(paraVigente),
       diasSemMeta: new Set(semMeta.map((d) => dataDoBanco(d.data))),
       lucroPorDia,
       abatimentos: new Map(
@@ -172,6 +182,38 @@ export class MetasService {
     };
   }
 
+  /** Suplementações (abatimentos com valor): período, duração e perda estimada de poder de compra */
+  async suplementacoes() {
+    const hoje = dataEmBrasilia(new Date());
+    const [lista, valores] = await Promise.all([
+      this.prisma.metaAbatimento.findMany({
+        where: { batida: false, valor: { gt: 0 } },
+        orderBy: { data: 'asc' },
+      }),
+      this.prisma.metaValor.findMany({ orderBy: [{ vigenteDesde: 'asc' }, { criadoEm: 'asc' }] }),
+    ]);
+    const vigentes = valores.map(paraVigente);
+    // Taxa da meta vigente no dia da suplementação (1,2% se ainda não havia meta)
+    const taxaEm = (data: string) =>
+      vigentes.filter((v) => v.vigenteDesde <= data).at(-1)?.taxaMensal ?? 1.2;
+    const historico = historicoSuplementacoes(
+      lista.map((a) => ({ data: dataDoBanco(a.data), valor: Number(a.valor), motivo: a.motivo })),
+      hoje,
+      taxaEm,
+    );
+    const soma = (n: number[]) => Math.round(n.reduce((a, b) => a + b, 0) * 100) / 100;
+    return {
+      hoje,
+      itens: historico,
+      resumo: {
+        total: soma(historico.map((h) => h.valor)),
+        quantidade: historico.length,
+        perdaTotal: soma(historico.map((h) => h.perdaEstimada)),
+        taxaAtual: taxaEm(hoje),
+      },
+    };
+  }
+
   async valores() {
     const valores = await this.prisma.metaValor.findMany({
       orderBy: [{ vigenteDesde: 'desc' }, { criadoEm: 'desc' }],
@@ -181,6 +223,7 @@ export class MetasService {
       id: v.id,
       valor: Number(v.valor),
       vigenteDesde: dataDoBanco(v.vigenteDesde),
+      taxaCorrecaoMensal: Number(v.taxaCorrecaoMensal),
       criadoEm: v.criadoEm,
     }));
   }
@@ -190,15 +233,16 @@ export class MetasService {
     const data = paraColunaData(vigenteDesde);
 
     // Um valor por data: redefinir no mesmo dia substitui o anterior
+    const taxaCorrecaoMensal = dto.taxaCorrecaoMensal ?? 1.2;
     const existente = await this.prisma.metaValor.findFirst({ where: { vigenteDesde: data } });
     if (existente) {
       await this.prisma.metaValor.update({
         where: { id: existente.id },
-        data: { valor: dto.valor, criadoPorId: usuarioId },
+        data: { valor: dto.valor, taxaCorrecaoMensal, criadoPorId: usuarioId },
       });
     } else {
       await this.prisma.metaValor.create({
-        data: { valor: dto.valor, vigenteDesde: data, criadoPorId: usuarioId },
+        data: { valor: dto.valor, vigenteDesde: data, taxaCorrecaoMensal, criadoPorId: usuarioId },
       });
     }
     return this.valores();

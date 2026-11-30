@@ -13,10 +13,14 @@ const dia = (data: string, extra: object = {}) => ({
   temMeta: true,
   motivo: null,
   base: 500,
+  reajuste: 0,
+  metaOriginal: 500,
   acumulado: 0,
   meta: 500,
   falta: 0,
+  saldo: 0,
   atingida: false,
+  status: null,
   emAndamento: false,
   abatimento: 0,
   marcadaBatida: false,
@@ -27,7 +31,9 @@ const dia = (data: string, extra: object = {}) => ({
 const HOJE = dia('2026-11-18', {
   percentual: 60,
   lucro: 300,
-  meta: 700,
+  reajuste: 4.98,
+  metaOriginal: 504.98,
+  meta: 704.98,
   acumulado: 200,
   falta: 400,
   emAndamento: true,
@@ -40,11 +46,12 @@ const MES = {
     dia('2026-11-13', { temMeta: false, motivoSemMeta: 'SEM_VALOR' }),
     dia('2026-11-14', { temMeta: false, motivoSemMeta: 'SEM_META', motivo: 'feriado', lucro: 50 }),
     dia('2026-11-15', { temMeta: false, motivoSemMeta: 'DOMINGO' }),
-    dia('2026-11-16', { lucro: 600, atingida: true }),
-    dia('2026-11-17', { lucro: 200, falta: 300 }),
+    dia('2026-11-16', { lucro: 600, atingida: true, status: 'ATINGIDA', saldo: 100 }),
+    dia('2026-11-17', { lucro: 200, falta: 300, status: 'NAO_ATINGIDA', saldo: -300 }),
     dia('2026-11-12', {
       lucro: 500,
       atingida: true,
+      status: 'COMPENSADA',
       marcadaBatida: true,
       motivoAbatimento: 'aporte',
     }),
@@ -53,11 +60,41 @@ const MES = {
       falta: 0,
       abatimento: 100,
       atingida: true,
+      status: 'COMPENSADA',
       motivoAbatimento: 'chuva',
     }),
     { ...HOJE },
   ],
   resumo: { diasComMeta: 5, diasAtingidos: 3, lucroTotal: 1750 },
+}
+
+const SUPLEMENTACOES = {
+  hoje: '2026-11-18',
+  itens: [
+    {
+      data: '2026-11-05',
+      valor: 2000,
+      motivo: 'Complemento da meta',
+      dataFinal: '2026-11-09',
+      emAndamento: false,
+      dias: 4,
+      taxaMensal: 1.2,
+      perdaEstimada: 3.2,
+      valorReal: 1996.8,
+    },
+    {
+      data: '2026-11-13',
+      valor: 1500,
+      motivo: 'Aporte do Marcelo',
+      dataFinal: null,
+      emAndamento: true,
+      dias: 5,
+      taxaMensal: 1.2,
+      perdaEstimada: 3,
+      valorReal: 1497,
+    },
+  ],
+  resumo: { total: 3500, quantidade: 2, perdaTotal: 6.2, taxaAtual: 1.2 },
 }
 
 let fake: ReturnType<typeof apiFalsa>
@@ -74,6 +111,7 @@ beforeEach(() => {
       { data: '2026-11-14', motivo: 'feriado' },
       { data: '2026-11-20', motivo: null },
     ])
+    .quando('GET /metas/suplementacoes', SUPLEMENTACOES)
     .quando('POST /metas/valores', {})
     .quando('DELETE /metas/valores/:id', {})
     .quando('POST /metas/dias-sem-meta', {})
@@ -87,10 +125,34 @@ afterEach(() => {
 })
 
 describe('Metas', () => {
+  it('suplementação atual e histórico', async () => {
+    renderTela(<MetasPage />)
+    expect(await screen.findByText('Suplementação da meta diária')).toBeTruthy()
+    expect(screen.getByText(/13\/11\/2026 · há 5 dias/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /Ver histórico/ }))
+    const modal = await janela('Histórico de Suplementações da Meta Diária')
+    expect(within(modal).getByText('Complemento da meta')).toBeTruthy()
+    expect(within(modal).getByText('09/11/2026')).toBeTruthy()
+    expect(within(modal).getByText('Em andamento')).toBeTruthy()
+    expect(within(modal).getByText('1,2% ao mês')).toBeTruthy()
+    expect(within(modal).getByText(/R\$\s1\.996,80/)).toBeTruthy()
+    expect(within(modal).getAllByText('4 dias')).toHaveLength(1)
+  })
+
+  it('sem suplementação não mostra o cartão', async () => {
+    fake.quando('GET /metas/suplementacoes', { ...SUPLEMENTACOES, itens: [] })
+    renderTela(<MetasPage />)
+    expect(await screen.findByText('Reajuste acumulado')).toBeTruthy()
+    expect(screen.queryByText('Suplementação da meta diária')).toBeNull()
+  })
+
   it('meta de hoje, valor, dias sem meta e histórico', async () => {
     const confirmar = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValue(true)
     renderTela(<MetasPage />)
-    expect(await screen.findByText(/R\$\s200,00 que faltou antes/)).toBeTruthy()
+    expect(await screen.findByText('Metas anteriores não atingidas')).toBeTruthy()
+    expect(screen.getByText('Reajuste acumulado')).toBeTruthy()
+    expect(screen.getByText(/\+\sR\$\s4,98/)).toBeTruthy()
+    expect(screen.getAllByText(/R\$\s504,98/).length).toBeGreaterThan(0)
     expect(screen.getByText('· 18/11/2026')).toBeTruthy()
     expect(screen.getByText('60%')).toBeTruthy()
     expect(screen.getAllByText(/R\$\s400,00/).length).toBeGreaterThan(0)
@@ -106,11 +168,13 @@ describe('Metas', () => {
       expect(fake.feitas('POST', '/metas/valores')[0]?.data).toEqual({
         valor: 550,
         vigenteDesde: '2026-11-18',
+        taxaCorrecaoMensal: 1.2,
       }),
     )
     await waitFor(() => expect(campo('Meta de lucro por dia (R$)').value).toBe(''))
     preencher('Meta de lucro por dia (R$)', '60000')
     preencher('Vale a partir de', '2026-11-01')
+    preencher('Correção mensal (%)', '0,8x')
     expect(screen.getByText(/Data no passado/)).toBeTruthy()
     fireEvent.click(salvar)
     expect(fake.feitas('POST', '/metas/valores')).toHaveLength(1)
@@ -119,6 +183,7 @@ describe('Metas', () => {
       expect(fake.feitas('POST', '/metas/valores')[1]?.data).toEqual({
         valor: 600,
         vigenteDesde: '2026-11-01',
+        taxaCorrecaoMensal: 0.8,
       }),
     )
     fake.quando('POST /metas/valores', new ErroApi(500))
@@ -168,16 +233,20 @@ describe('Metas', () => {
 
   it('tabela do mês e abatimentos', async () => {
     renderTela(<MetasPage />)
-    expect(await screen.findByText(/Faltou R\$\s300,00/)).toBeTruthy()
+    expect(await screen.findByText('Meta não atingida')).toBeTruthy()
     expect(screen.getByText('Meta não definida')).toBeTruthy()
     expect(screen.getByText('Sem meta — feriado')).toBeTruthy()
     expect(screen.getByText('Domingo')).toBeTruthy()
-    expect(screen.getAllByText('Batida').length).toBe(3)
-    expect(screen.getByText(/Faltam R\$\s400,00/)).toBeTruthy()
+    expect(screen.getByText('Meta atingida')).toBeTruthy()
+    expect(screen.getAllByText('Meta compensada')).toHaveLength(2)
+    expect(screen.getByText('Em andamento')).toBeTruthy()
     expect(screen.getByText('hoje')).toBeTruthy()
-    expect(screen.getByText(/\+R\$\s200,00 que faltou antes/)).toBeTruthy()
+    // saldo anterior de hoje: faltaram 200 (vermelho); reajuste aparece na meta original
+    expect(screen.getAllByText(/−R\$\s200,00/).length).toBeGreaterThan(0)
+    expect(screen.getByText(/\+R\$\s100,00/)).toBeTruthy()
+    expect(screen.getByText(/R\$\s4,98 reajuste/)).toBeTruthy()
     expect(screen.getByText('Marcada como batida — aporte')).toBeTruthy()
-    expect(screen.getByText(/Abatido R\$\s100,00 — chuva/)).toBeTruthy()
+    expect(screen.getByText(/Suplementação R\$\s100,00 — chuva/)).toBeTruthy()
 
     // novo abatimento no dia 17 (falta 300)
     const abater = screen.getAllByRole('button', { name: 'Abater' })
@@ -224,10 +293,11 @@ describe('Metas', () => {
 
   it('supervisor sem abatimento; meta batida e meta agendada', async () => {
     logar({ id: 'v1', nome: 'Cesar', email: 'c@x', papel: 'SUPERVISOR' })
-    fake.quando('GET /metas/hoje', { ...HOJE, atingida: true, acumulado: 0, percentual: 130 })
+    fake.quando('GET /metas/hoje', { ...HOJE, atingida: true, acumulado: -50, percentual: 130 })
     fake.quando('GET /metas/valores', [{ id: 'mv2', valor: 900, vigenteDesde: '2026-12-01' }])
     renderTela(<MetasPage />)
     expect(await screen.findByText('Batida! 🎉')).toBeTruthy()
+    expect(screen.getByText('Crédito anterior')).toBeTruthy()
     expect(screen.getByText('100%')).toBeTruthy()
     expect(screen.getByText('agendado')).toBeTruthy()
     expect(screen.queryByText('atual')).toBeNull()
