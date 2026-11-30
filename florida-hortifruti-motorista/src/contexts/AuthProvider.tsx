@@ -5,6 +5,7 @@ import {
   APP,
   MENSAGEM_APP_ERRADO,
   podeUsarApp,
+  encerrarSessao,
   TOKEN_KEY,
   USUARIO_KEY,
   usuarioSalvo,
@@ -30,8 +31,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const logout = useCallback(() => {
-    localStorage.removeItem(TOKEN_KEY)
-    localStorage.removeItem(USUARIO_KEY)
+    encerrarSessao()
     setUsuario(null)
   }, [])
 

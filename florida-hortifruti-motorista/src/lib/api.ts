@@ -1,5 +1,5 @@
 import axios from 'axios'
-import { TOKEN_KEY, USUARIO_KEY, appUrl } from './session'
+import { encerrarSessao, TOKEN_KEY, appUrl } from './session'
 
 const baseURL = import.meta.env.VITE_API_URL ?? '/api'
 const isAbsoluteBaseUrl = /^https?:\/\//i.test(baseURL)
@@ -31,8 +31,7 @@ api.interceptors.response.use(
   (r) => r,
   (err) => {
     if (err.response?.status === 401) {
-      localStorage.removeItem(TOKEN_KEY)
-      localStorage.removeItem(USUARIO_KEY)
+      encerrarSessao()
       window.location.href = appUrl('/login')
     }
     return Promise.reject(err)

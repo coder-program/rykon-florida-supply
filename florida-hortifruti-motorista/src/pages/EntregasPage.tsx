@@ -1,7 +1,16 @@
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { ArrowRight, ClipboardList, MapPin, QrCode, TimerReset, Truck, Undo2 } from 'lucide-react'
+import {
+  ArrowRight,
+  ClipboardList,
+  MapPin,
+  QrCode,
+  ShoppingCart,
+  TimerReset,
+  Truck,
+  Undo2,
+} from 'lucide-react'
 import { api } from '../lib/api'
 import { STATUS_LABEL, textoEndereco } from '../lib/utils'
 import { useAuth } from '../contexts/useAuth'
@@ -83,6 +92,15 @@ export function EntregasPage() {
         >
           <Undo2 className="h-4 w-4" /> Registrar devolução
         </Link>
+        {/* Revendedor que também é motorista: vendas no app do Vendedor, mesmo login */}
+        {usuario?.tambemMotorista && (
+          <a
+            href={import.meta.env.VITE_VENDEDOR_URL ?? '/vendedor/'}
+            className="mt-2 flex min-h-11 items-center justify-center gap-2 rounded-2xl bg-white text-sm font-semibold text-green-800"
+          >
+            <ShoppingCart className="h-4 w-4" /> Minhas vendas
+          </a>
+        )}
       </section>
 
       {isLoading && (

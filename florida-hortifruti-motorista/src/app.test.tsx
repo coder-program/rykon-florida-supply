@@ -8,6 +8,7 @@ import {
   TOKEN_KEY,
   USUARIO_KEY,
   usuarioSalvo,
+  encerrarSessao,
 } from './lib/session'
 import { apiFalsa, ErroApi } from './test/api-falsa'
 import { logar, renderTela, USUARIO } from './test/render'
@@ -70,6 +71,28 @@ describe('sessão e login', () => {
     logar()
     expect(usuarioSalvo()).toMatchObject({ papel: 'MOTORISTA' })
     expect(caminhoAtual()).toBe('/')
+  })
+
+  it('revendedor que também é motorista usa o login do outro app e sai dos dois', () => {
+    const hugo = { id: 'h', nome: 'Hugo', email: 'h@x', papel: 'REVENDEDOR', tambemMotorista: true }
+    localStorage.setItem('fh-vendedor:token', 'tok-hugo')
+    localStorage.setItem('fh-vendedor:usuario', JSON.stringify(hugo))
+    expect(usuarioSalvo()).toMatchObject({ nome: 'Hugo' })
+    expect(localStorage.getItem(TOKEN_KEY)).toBe('tok-hugo')
+    encerrarSessao()
+    expect(localStorage.getItem(TOKEN_KEY)).toBeNull()
+    expect(localStorage.getItem('fh-vendedor:token')).toBeNull()
+    expect(usuarioSalvo()).toBeNull()
+    // Sessão de outro perfil no outro app não é aproveitada nem apagada
+    localStorage.setItem('fh-vendedor:token', 'tok-sup')
+    localStorage.setItem(
+      'fh-vendedor:usuario',
+      JSON.stringify({ ...hugo, papel: 'X', tambemMotorista: false }),
+    )
+    expect(usuarioSalvo()).toBeNull()
+    encerrarSessao()
+    expect(localStorage.getItem('fh-vendedor:token')).toBe('tok-sup')
+    localStorage.clear()
   })
 
   it('mensagens de erro do login', () => {

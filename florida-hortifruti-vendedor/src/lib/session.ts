@@ -42,14 +42,37 @@ export function temSessaoPainelAdmin() {
   }
 }
 
+// Revendedor que também é motorista: o login feito no app do Motorista vale aqui (mesmo domínio)
+const OUTRO_APP = 'fh-motorista'
+
+function lerUsuario<T>(chave: string): T | null {
+  try {
+    const raw = localStorage.getItem(chave)
+    return raw ? (JSON.parse(raw) as T) : null
+  } catch {
+    return null
+  }
+}
+
+/** Sai deste app; a sessão compartilhada do revendedor-motorista sai dos dois apps */
+export function encerrarSessao() {
+  if (lerUsuario<{ tambemMotorista?: boolean }>(`${OUTRO_APP}:usuario`)?.tambemMotorista) {
+    localStorage.removeItem(`${OUTRO_APP}:token`)
+    localStorage.removeItem(`${OUTRO_APP}:usuario`)
+  }
+  localStorage.removeItem(TOKEN_KEY)
+  localStorage.removeItem(USUARIO_KEY)
+}
+
 /** Usuário salvo só vale se o perfil for deste app; senão a sessão é descartada */
 export function usuarioSalvo<T extends { papel: string }>(): T | null {
-  let usuario: T | null = null
-  try {
-    const raw = localStorage.getItem(USUARIO_KEY)
-    usuario = raw ? (JSON.parse(raw) as T) : null
-  } catch {
-    usuario = null
+  let usuario = lerUsuario<T>(USUARIO_KEY)
+  const doOutro = lerUsuario<T & { tambemMotorista?: boolean }>(`${OUTRO_APP}:usuario`)
+  const tokenOutro = localStorage.getItem(`${OUTRO_APP}:token`)
+  if (!usuario && doOutro?.tambemMotorista && doOutro.papel === 'REVENDEDOR' && tokenOutro) {
+    localStorage.setItem(TOKEN_KEY, tokenOutro)
+    localStorage.setItem(USUARIO_KEY, JSON.stringify(doOutro))
+    usuario = doOutro
   }
   if (usuario && PAPEIS_DO_APP.includes(usuario.papel)) return usuario
   localStorage.removeItem(TOKEN_KEY)
