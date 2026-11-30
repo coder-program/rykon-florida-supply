@@ -31,9 +31,11 @@ describe('FinanceiroService', () => {
     const r = await service.resumo();
     expect(r).toEqual({
       recebido: { total: 0, qtd: 0 },
-      emAberto: { total: 210, qtd: 4 },
+      // Em aberto = o que não está vencido nem vence em 7 dias; os três somam o total
+      emAberto: { total: 100, qtd: 2 },
       vencido: { total: 60, qtd: 1 },
       aVencer7dias: { total: 50, qtd: 1 },
+      totalReceber: { total: 210, qtd: 4 },
     });
     expect(prisma.pagamentoPedido.aggregate.mock.calls[0][0].where.data).toBeUndefined();
 
@@ -66,7 +68,14 @@ describe('FinanceiroService', () => {
     expect((await where({ situacao: 'PAGO' })).statusPagamento).toBe('PAGO');
     expect((await where({ situacao: 'VENCIDO' })).dataVencimento).toEqual({ lt: AGORA });
     expect((await where({ situacao: 'A_VENCER' })).dataVencimento.lte).toEqual(emDias(7));
-    expect((await where({ situacao: 'EM_ABERTO' })).dataVencimento).toBeUndefined();
+    // Em aberto exclui vencidos e a vencer (igual ao card); total a receber traz todos
+    const emAberto = await where({ situacao: 'EM_ABERTO' });
+    expect(emAberto.dataVencimento).toBeUndefined();
+    expect(emAberto.OR).toEqual([{ dataVencimento: null }, { dataVencimento: { gt: emDias(7) } }]);
+    const aReceber = await where({ situacao: 'A_RECEBER' });
+    expect(aReceber).toMatchObject({ statusPagamento: 'EM_ABERTO' });
+    expect(aReceber.OR).toBeUndefined();
+    expect(aReceber.dataVencimento).toBeUndefined();
     expect((await where({ situacao: 'PAGO_PARCIAL' })).pagamentos).toBeDefined();
   });
 

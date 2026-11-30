@@ -733,6 +733,7 @@ export function apiCompleta(fake: ReturnType<typeof apiFalsa>) {
         emAberto: { total: 300, qtd: 2 },
         vencido: { total: 50, qtd: 1 },
         aVencer7dias: { total: 100, qtd: 1 },
+        totalReceber: { total: 450, qtd: 4 },
       })
       .quando('GET /financeiro/contas-a-receber', [
         { ...pedido(), situacaoCalculada: 'A_VENCER', valorPago: 0, saldoDevedor: 118 },

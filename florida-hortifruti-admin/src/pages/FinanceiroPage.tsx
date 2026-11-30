@@ -9,6 +9,7 @@ import {
   ChevronUp,
   FileSpreadsheet,
   FileText,
+  Wallet,
 } from 'lucide-react'
 import { jsPDF } from 'jspdf'
 import autoTable from 'jspdf-autotable'
@@ -268,26 +269,20 @@ export function FinanceiroPage() {
       <div className="space-y-6 p-4 md:p-6">
         {/* KPIs */}
         {loadingResumo ? (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            {[...Array(4)].map((_, i) => (
+          <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+            {[...Array(5)].map((_, i) => (
               <div key={i} className="h-24 bg-gray-100 rounded-xl animate-pulse" />
             ))}
           </div>
         ) : (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          // Ordem pedida: Recebido > A vencer > Vencidos > Em aberto > Total a receber
+          <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
             <KpiCard
               label={`Recebido (${PERIODOS.find((p) => p.value === periodo)?.label})`}
               value={formatBRL(resumo?.recebido?.total ?? 0)}
               sub={`${resumo?.recebido?.qtd ?? 0} pedido(s)`}
               icon={CheckCircle2}
               color="bg-green-100 text-green-600"
-            />
-            <KpiCard
-              label="Em aberto"
-              value={formatBRL(resumo?.emAberto?.total ?? 0)}
-              sub={`${resumo?.emAberto?.qtd ?? 0} pedido(s)`}
-              icon={DollarSign}
-              color="bg-blue-100 text-blue-600"
             />
             <KpiCard
               label="A vencer (7 dias)"
@@ -302,6 +297,20 @@ export function FinanceiroPage() {
               sub={`${resumo?.vencido?.qtd ?? 0} pedido(s)`}
               icon={AlertCircle}
               color="bg-red-100 text-red-600"
+            />
+            <KpiCard
+              label="Em aberto"
+              value={formatBRL(resumo?.emAberto?.total ?? 0)}
+              sub={`${resumo?.emAberto?.qtd ?? 0} pedido(s)`}
+              icon={DollarSign}
+              color="bg-blue-100 text-blue-600"
+            />
+            <KpiCard
+              label="Total a receber"
+              value={formatBRL(resumo?.totalReceber?.total ?? 0)}
+              sub={`${resumo?.totalReceber?.qtd ?? 0} pedido(s)`}
+              icon={Wallet}
+              color="bg-emerald-100 text-emerald-700"
             />
           </div>
         )}
@@ -348,9 +357,10 @@ export function FinanceiroPage() {
           <div className="w-full sm:w-48">
             <Select value={filtroSituacao} onChange={(e) => setFiltroSituacao(e.target.value)}>
               <option value="">Todas as situações</option>
-              <option value="VENCIDO">Vencidos</option>
               <option value="A_VENCER">A vencer (7d)</option>
+              <option value="VENCIDO">Vencidos</option>
               <option value="EM_ABERTO">Em aberto</option>
+              <option value="A_RECEBER">Total a receber</option>
               <option value="PAGO_PARCIAL">Pago parcialmente</option>
               <option value="PAGO">Pagos</option>
             </Select>

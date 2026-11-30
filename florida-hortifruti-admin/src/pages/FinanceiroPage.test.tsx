@@ -56,6 +56,20 @@ describe('Financeiro', () => {
     fake.quando('POST /financeiro/reabrir/:id', {})
     renderTela(<FinanceiroPage />)
     expect(await screen.findByText('Recebido (Este mês)')).toBeTruthy()
+    // Cards na ordem pedida pelo cliente
+    const cards = [
+      'Recebido (Este mês)',
+      'A vencer (7 dias)',
+      'Vencidos',
+      'Em aberto',
+      'Total a receber',
+    ]
+    const posicoes = cards.map((t) => {
+      const el = screen.getByText(t, { selector: 'p' })
+      return [...document.querySelectorAll('p')].indexOf(el as HTMLParagraphElement)
+    })
+    expect([...posicoes].sort((a, b) => a - b)).toEqual(posicoes)
+    expect(screen.getByText(/R\$\s450,00/)).toBeTruthy()
     await waitFor(() => expect(linhas()).toEqual(['#000181', '#000182', '#000183']))
     expect(screen.getByText('3 registro(s)')).toBeTruthy()
     expect(screen.getAllByText('Pago parcialmente').length).toBeGreaterThan(1)
@@ -156,11 +170,11 @@ describe('Financeiro', () => {
     ])
     renderTela(<FinanceiroPage />)
     expect(await screen.findByText('Sem fantasia', { selector: 'p.font-medium' })).toBeTruthy()
-    expect(screen.getAllByText('0 pedido(s)')).toHaveLength(4)
+    expect(screen.getAllByText('0 pedido(s)')).toHaveLength(5)
     expect(screen.getAllByText('OUTRA').length).toBe(2)
     expect(screen.getByText('—')).toBeTruthy()
-    // Supervisor: no celular não aparece reabrir; na tabela continua
-    expect(screen.getAllByRole('button', { name: 'Reabrir' })).toHaveLength(1)
+    // Supervisor tem acesso de administrador: reabrir no celular e na tabela
+    expect(screen.getAllByRole('button', { name: 'Reabrir' })).toHaveLength(2)
     fireEvent.click(screen.getAllByRole('button', { name: 'Ver detalhes' })[0])
     expect(screen.getByText('2x')).toBeTruthy()
     expect(screen.getByText('Não')).toBeTruthy()

@@ -66,14 +66,17 @@ export class FinanceiroService {
     let vencidoQtd = 0;
     let aVencerTotal = 0;
     let aVencerQtd = 0;
+    let totalReceber = 0;
+    let totalReceberQtd = 0;
 
     for (const pedido of pendentes) {
       const { saldoDevedor } = this.calcularSaldo(pedido);
       if (saldoDevedor <= 0) continue; // quitado por pagamentos parciais somados
 
-      emAbertoTotal += saldoDevedor;
-      emAbertoQtd += 1;
+      totalReceber += saldoDevedor;
+      totalReceberQtd += 1;
 
+      // Cada pendência cai em um só card: vencido, a vencer em 7 dias ou em aberto (o resto)
       if (pedido.dataVencimento && new Date(pedido.dataVencimento) < hoje) {
         vencidoTotal += saldoDevedor;
         vencidoQtd += 1;
@@ -84,6 +87,9 @@ export class FinanceiroService {
       ) {
         aVencerTotal += saldoDevedor;
         aVencerQtd += 1;
+      } else {
+        emAbertoTotal += saldoDevedor;
+        emAbertoQtd += 1;
       }
     }
 
@@ -92,6 +98,7 @@ export class FinanceiroService {
       emAberto: { total: Number(emAbertoTotal.toFixed(2)), qtd: emAbertoQtd },
       vencido: { total: Number(vencidoTotal.toFixed(2)), qtd: vencidoQtd },
       aVencer7dias: { total: Number(aVencerTotal.toFixed(2)), qtd: aVencerQtd },
+      totalReceber: { total: Number(totalReceber.toFixed(2)), qtd: totalReceberQtd },
     };
   }
 
@@ -100,7 +107,7 @@ export class FinanceiroService {
     vendedorId?: string;
     clienteId?: string;
     formaPagamento?: FormaPagamento;
-    situacao?: 'EM_ABERTO' | 'VENCIDO' | 'PAGO' | 'A_VENCER' | 'PAGO_PARCIAL';
+    situacao?: 'EM_ABERTO' | 'VENCIDO' | 'PAGO' | 'A_VENCER' | 'PAGO_PARCIAL' | 'A_RECEBER';
     dataInicio?: string;
     dataFim?: string;
   }) {
@@ -134,6 +141,13 @@ export class FinanceiroService {
       where.statusPagamento = StatusPagamento.EM_ABERTO;
       where.dataVencimento = { gte: new Date(), lte: proximos7 };
     } else if (filtros.situacao === 'EM_ABERTO') {
+      // Igual ao card: pendente que não venceu nem vence nos próximos 7 dias
+      const proximos7 = new Date();
+      proximos7.setDate(proximos7.getDate() + 7);
+      where.statusPagamento = StatusPagamento.EM_ABERTO;
+      where.OR = [{ dataVencimento: null }, { dataVencimento: { gt: proximos7 } }];
+    } else if (filtros.situacao === 'A_RECEBER') {
+      // Total a receber: tudo que está pendente (vencido, a vencer e em aberto)
       where.statusPagamento = StatusPagamento.EM_ABERTO;
     } else if (filtros.situacao === 'PAGO_PARCIAL') {
       where.statusPagamento = StatusPagamento.EM_ABERTO;
