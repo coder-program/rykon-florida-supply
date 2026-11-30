@@ -105,6 +105,9 @@ export class PedidosService implements OnApplicationBootstrap {
       : (dto.descontoValor ??
         (dto.descontoPercentual ? (subtotal * dto.descontoPercentual) / 100 : 0));
     const totalFinal = subtotal + frete - desconto;
+    if (totalFinal < 0) {
+      throw new BadRequestException('O desconto não pode ser maior que o valor do pedido');
+    }
 
     const pedido = await this.prisma.$transaction(async (tx) => {
       const criado = await tx.pedido.create({
@@ -830,6 +833,16 @@ export class PedidosService implements OnApplicationBootstrap {
         ? (subtotal * dto.descontoPercentual) / 100
         : Number(pedido.descontoValor));
     const totalFinal = subtotal + frete - desconto;
+    if (totalFinal < 0) {
+      throw new BadRequestException('O desconto não pode ser maior que o valor do pedido');
+    }
+    // Desconto depois de receber deixaria o recebido maior que o pedido
+    const jaRecebido = (pedido.pagamentos ?? []).reduce((acc, p) => acc + Number(p.valor), 0);
+    if (jaRecebido > totalFinal + 0.01) {
+      throw new BadRequestException(
+        `Este pedido já tem R$ ${jaRecebido.toFixed(2)} recebidos, mais que o novo total (R$ ${totalFinal.toFixed(2)}). Reabra o pagamento no Financeiro antes de alterar o valor.`,
+      );
+    }
 
     return this.prisma.$transaction(async (tx) => {
       if (dto.itens) {
@@ -914,7 +927,8 @@ export class PedidosService implements OnApplicationBootstrap {
     if (
       pedido.aguardandoAutorizacaoPreco &&
       papel !== PapelUsuario.ADMINISTRADOR &&
-      papel !== PapelUsuario.ADMINISTRATIVO
+      papel !== PapelUsuario.ADMINISTRATIVO &&
+      papel !== PapelUsuario.SUPERVISOR
     ) {
       throw new ForbiddenException(
         'Venda abaixo do preço sugerido: só o administrador pode autorizar este pedido',

@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { PapelUsuario, StatusPedido } from '@prisma/client';
+import { PapelUsuario } from '@prisma/client';
 import { PrismaService } from '../prisma.service';
+import { STATUS_FORA_DAS_VENDAS, valorComDesconto } from '../common/vendas';
 import {
   calcularMetasDoMes,
   diasDoMes,
@@ -39,12 +40,12 @@ function paraVigente(v: { valor: unknown; vigenteDesde: Date; taxaCorrecaoMensal
 export class MetasService {
   constructor(private prisma: PrismaService) {}
 
-  /** Lucro por dia (Brasília) com a mesma regra do painel: vendido - custo, sem cancelados/rejeitados */
+  /** Lucro por dia (Brasília) com a mesma regra do painel: vendido (já com desconto) - custo */
   private async lucroPorDia(inicio: string, fim: string) {
     const itens = await this.prisma.itemPedido.findMany({
       where: {
         pedido: {
-          status: { notIn: [StatusPedido.CANCELADO, StatusPedido.REJEITADO] },
+          status: { notIn: STATUS_FORA_DAS_VENDAS },
           data: {
             gte: new Date(`${inicio}T00:00:00${OFFSET}`),
             lte: new Date(`${fim}T23:59:59.999${OFFSET}`),
@@ -54,7 +55,7 @@ export class MetasService {
       select: {
         quantidade: true,
         valorTotal: true,
-        pedido: { select: { data: true } },
+        pedido: { select: { data: true, subtotal: true, descontoValor: true } },
         produto: { select: { custo: true } },
       },
     });
@@ -63,7 +64,8 @@ export class MetasService {
     for (const item of itens) {
       const dia = dataEmBrasilia(item.pedido.data);
       const lucro =
-        Number(item.valorTotal) - Number(item.produto.custo ?? 0) * Number(item.quantidade);
+        valorComDesconto(item.valorTotal, item.pedido) -
+        Number(item.produto.custo ?? 0) * Number(item.quantidade);
       porDia.set(dia, (porDia.get(dia) ?? 0) + lucro);
     }
     return porDia;

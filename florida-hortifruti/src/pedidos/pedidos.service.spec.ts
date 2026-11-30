@@ -150,6 +150,12 @@ describe('PedidosService', () => {
       expect(sem).toMatchObject({ descontoValor: 0, totalFinal: 9 });
     });
 
+    it('desconto maior que o pedido é recusado', async () => {
+      await expect(service.create(dto({ descontoValor: 100 }), 'v')).rejects.toThrow(
+        'desconto não pode ser maior',
+      );
+    });
+
     it('portal: sem vendedor, sem baixa', async () => {
       await service.create(dto(), null, { origem: 'CLIENTE', clienteId: 'c' });
       expect(estoque.baixarLoteEmTx).not.toHaveBeenCalled();
@@ -527,6 +533,19 @@ describe('PedidosService', () => {
       expect(prisma.logAuditoria.create.mock.calls[0][0].data.detalhes.itens).toHaveLength(3);
     });
 
+    it('desconto: não passa do pedido nem do que já foi recebido', async () => {
+      // pedido(): subtotal 60 (2 x 30) + frete 10
+      await expect(
+        service.atualizar('p', { descontoValor: 80 } as any, 'u', 'ADMINISTRADOR'),
+      ).rejects.toThrow('desconto não pode ser maior');
+      prisma.pedido.findUnique.mockResolvedValue(pedido({ pagamentos: [{ valor: 70 }] }));
+      await expect(
+        service.atualizar('p', { descontoValor: 70 } as any, 'u', 'ADMINISTRADOR'),
+      ).rejects.toThrow('Reabra o pagamento');
+      await service.atualizar('p', { descontoValor: 0 } as any, 'u', 'ADMINISTRADOR');
+      expect(prisma.pedido.update.mock.calls.at(-1)![0].data.totalFinal).toBe(70);
+    });
+
     it('lote que sobrou volta ao estoque', async () => {
       prisma.itemPedidoLote.findMany.mockResolvedValue([
         { loteId: 'l1', produtoId: 'a', quantidade: 5, valorUnitario: 30 },
@@ -585,10 +604,10 @@ describe('PedidosService', () => {
     it('preço abaixo do sugerido: só administrador/financeiro autoriza', async () => {
       prisma.etiqueta.findUnique.mockResolvedValue({ id: 'e' });
       prisma.pedido.findUnique.mockResolvedValue(pedido({ aguardandoAutorizacaoPreco: true }));
-      await expect(service.aprovar('p', 'u', 'SUPERVISOR' as any)).rejects.toThrow(
+      await expect(service.aprovar('p', 'u', 'VENDEDOR' as any)).rejects.toThrow(
         'só o administrador pode autorizar',
       );
-      await service.aprovar('p', 'u', 'ADMINISTRATIVO' as any);
+      await service.aprovar('p', 'u', 'SUPERVISOR' as any);
       expect(prisma.pedido.update.mock.calls[0][0].data.aguardandoAutorizacaoPreco).toBe(false);
       expect(prisma.logAuditoria.create.mock.calls[0][0].data.detalhes).toMatchObject({
         autorizouPrecoAbaixoDoSugerido: true,

@@ -30,7 +30,10 @@ describe('RelatoriosService', () => {
 
   it('filtros de pedido: status, pagamento, vendedor e período', async () => {
     await service.vendasPorPeriodo();
-    expect(ultimoWhere()).toEqual({ status: { notIn: ['CANCELADO', 'REJEITADO'] } });
+    // Aguardando aprovação ainda pode ser rejeitado: fica fora das vendas
+    expect(ultimoWhere()).toEqual({
+      status: { notIn: ['CANCELADO', 'REJEITADO', 'AGUARDANDO_APROVACAO'] },
+    });
 
     await service.vendasPorPeriodo({ status: 'TODOS', statusPagamento: 'TODOS' });
     expect(ultimoWhere().statusPagamento).toBeUndefined();
@@ -67,9 +70,9 @@ describe('RelatoriosService', () => {
       { vendedor: null, totalPedidos: 1, totalVendido: 0 },
     ]);
 
-    prisma.itemPedido.groupBy.mockResolvedValue([
-      { produtoId: 'a', _sum: { quantidade: 3, valorTotal: 90 }, _avg: { valorUnitario: 30 } },
-      { produtoId: 'x', _sum: {}, _avg: {} },
+    prisma.itemPedido.findMany.mockResolvedValue([
+      { produtoId: 'a', quantidade: 3, valorTotal: 90, pedido: { subtotal: 90, descontoValor: 0 } },
+      { produtoId: 'x', quantidade: 0, valorTotal: 0, pedido: null },
     ]);
     prisma.produto.findMany.mockResolvedValue([
       { id: 'a', nome: 'Morango', codigoInterno: 'M', custo: 20 },
@@ -83,9 +86,9 @@ describe('RelatoriosService', () => {
       precoMedioVenda: 0,
       custoMedio: null,
     });
-    expect(prisma.itemPedido.groupBy.mock.calls[0][0].where.produtoId).toBe('a');
+    expect(prisma.itemPedido.findMany.mock.calls[0][0].where.produtoId).toBe('a');
     await service.vendasPorProduto();
-    expect(prisma.itemPedido.groupBy.mock.calls[1][0].where.produtoId).toBeUndefined();
+    expect(prisma.itemPedido.findMany.mock.calls[1][0].where.produtoId).toBeUndefined();
   });
 
   it('financeiro', async () => {
@@ -179,10 +182,24 @@ describe('RelatoriosService', () => {
   });
 
   it('lucro diário com perdas e morangos', async () => {
-    prisma.itemPedido.groupBy.mockResolvedValue([
-      { produtoId: 'a', _sum: { quantidade: 2, valorTotal: 100 } },
-      { produtoId: 'b', _sum: { quantidade: 1, valorTotal: 300 } },
-      { produtoId: 'x', _sum: {} },
+    const semDesconto = { subtotal: 100, descontoValor: 0 };
+    prisma.itemPedido.findMany.mockResolvedValue([
+      { produtoId: 'a', quantidade: 2, valorTotal: 100, pedido: semDesconto },
+      // Pedido de 400 com 100 de desconto: a uva de 400 fatura 300
+      {
+        produtoId: 'b',
+        quantidade: 1,
+        valorTotal: 400,
+        pedido: { subtotal: 400, descontoValor: 100 },
+      },
+      { produtoId: 'x', quantidade: 0, valorTotal: 0, pedido: semDesconto },
+      // Desconto integral: não fatura nada, só o custo
+      {
+        produtoId: 'a',
+        quantidade: 0,
+        valorTotal: 50,
+        pedido: { subtotal: 50, descontoValor: 50 },
+      },
     ]);
     prisma.produto.findMany.mockResolvedValue([
       { id: 'a', nome: 'Morango B3', custo: 30 },
@@ -204,7 +221,7 @@ describe('RelatoriosService', () => {
       pedido: { vendedorId: 'v' },
     });
 
-    prisma.itemPedido.groupBy.mockResolvedValue([]);
+    prisma.itemPedido.findMany.mockResolvedValue([]);
     prisma.perdaDevolucao.aggregate.mockResolvedValue({ _sum: { valor: null } });
     const vazio = await service.lucroDiario();
     expect(vazio.geral).toMatchObject({ totalVendido: 0, perdas: 0, margemPercentual: 0 });
@@ -256,9 +273,10 @@ describe('RelatoriosService', () => {
       },
       {
         quantidade: 1,
-        valorTotal: 25,
-        valorUnitario: 25,
-        pedido: { id: 'q', numero: 2, data: 'd', cliente: null },
+        valorTotal: 50,
+        valorUnitario: 50,
+        // Metade de desconto no pedido: a caixa sai por 25
+        pedido: { id: 'q', numero: 2, data: 'd', cliente: null, subtotal: 100, descontoValor: 50 },
       },
     ]);
     prisma.perdaDevolucao.aggregate.mockResolvedValue({ _sum: { valor: 5 } });

@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma.service';
 import { StatusPedido, StatusPagamento } from '@prisma/client';
+import { STATUS_FORA_DAS_VENDAS, valorComDesconto } from '../common/vendas';
 
 type RelatorioQuery = {
   dataInicio?: string;
@@ -40,7 +41,7 @@ export class RelatoriosService {
     return {
       ...(statusValue
         ? { status: statusValue as StatusPedido }
-        : { status: { notIn: [StatusPedido.CANCELADO, StatusPedido.REJEITADO] } }),
+        : { status: { notIn: STATUS_FORA_DAS_VENDAS } }),
       // Pago parcialmente = em aberto com algum pagamento registrado
       ...(pagamentoValue === 'PAGO_PARCIAL'
         ? {
@@ -225,15 +226,9 @@ export class RelatoriosService {
 
   async vendasPorProduto(query: RelatorioQuery = {}) {
     const { produtoId } = query;
-    const itens = await this.prisma.itemPedido.groupBy({
-      by: ['produtoId'],
-      where: {
-        ...(produtoId ? { produtoId } : {}),
-        pedido: this.buildPedidoWhere(query),
-      },
-      _sum: { quantidade: true, valorTotal: true },
-      _avg: { valorUnitario: true },
-      _count: { id: true },
+    const itens = await this.somarItensPorProduto({
+      ...(produtoId ? { produtoId } : {}),
+      pedido: this.buildPedidoWhere(query),
     });
 
     const produtos = await this.prisma.produto.findMany({
@@ -246,12 +241,33 @@ export class RelatoriosService {
       return {
         produto: produto?.nome ?? i.produtoId,
         codigoInterno: produto?.codigoInterno,
-        quantidadeVendida: i._sum.quantidade ?? 0,
-        faturamento: i._sum.valorTotal ?? 0,
-        precoMedioVenda: i._avg.valorUnitario ?? 0,
+        quantidadeVendida: i.quantidade,
+        faturamento: i.faturamento,
+        precoMedioVenda: i.quantidade > 0 ? i.faturamento / i.quantidade : 0,
         custoMedio: produto?.custo ?? null,
       };
     });
+  }
+
+  // Quantidade e faturamento por produto, com o desconto do pedido já rateado nos itens
+  private async somarItensPorProduto(where: object) {
+    const itens = await this.prisma.itemPedido.findMany({
+      where,
+      select: {
+        produtoId: true,
+        quantidade: true,
+        valorTotal: true,
+        pedido: { select: { subtotal: true, descontoValor: true } },
+      },
+    });
+    const soma = new Map<string, { produtoId: string; quantidade: number; faturamento: number }>();
+    for (const i of itens) {
+      const s = soma.get(i.produtoId) ?? { produtoId: i.produtoId, quantidade: 0, faturamento: 0 };
+      s.quantidade += Number(i.quantidade);
+      s.faturamento += valorComDesconto(i.valorTotal, i.pedido);
+      soma.set(i.produtoId, s);
+    }
+    return [...soma.values()].sort((a, b) => a.produtoId.localeCompare(b.produtoId));
   }
 
   async financeiro(query: RelatorioQuery = {}) {
@@ -415,12 +431,7 @@ export class RelatoriosService {
   async lucroDiario(query: RelatorioQuery = {}) {
     const base = this.buildPedidoWhere(query);
 
-    const itens = await this.prisma.itemPedido.groupBy({
-      by: ['produtoId'],
-      where: { pedido: base },
-      _sum: { quantidade: true, valorTotal: true },
-      orderBy: { produtoId: 'asc' },
-    });
+    const itens = await this.somarItensPorProduto({ pedido: base });
 
     const produtos = await this.prisma.produto.findMany({
       where: { id: { in: itens.map((item) => item.produtoId) } },
@@ -431,8 +442,7 @@ export class RelatoriosService {
       .map((item) => {
         const produto = produtos.find((p) => p.id === item.produtoId);
         const nome = produto?.nome ?? item.produtoId;
-        const quantidade = Number(item._sum.quantidade ?? 0);
-        const faturamento = Number(item._sum.valorTotal ?? 0);
+        const { quantidade, faturamento } = item;
         const custoUnitario = Number(produto?.custo ?? 0);
         const custoTotal = custoUnitario * quantidade;
         const lucro = faturamento - custoTotal;
@@ -454,8 +464,7 @@ export class RelatoriosService {
     const resumo = itens.reduce(
       (acc, item) => {
         const produto = produtos.find((p) => p.id === item.produtoId);
-        const quantidade = Number(item._sum.quantidade ?? 0);
-        const faturamento = Number(item._sum.valorTotal ?? 0);
+        const { quantidade, faturamento } = item;
         const custoUnitario = Number(produto?.custo ?? 0);
         const custoTotal = custoUnitario * quantidade;
 
@@ -524,7 +533,8 @@ export class RelatoriosService {
   }
 
   // Lucro das vendas de um lote: preço de venda de cada caixa menos o custo real do lote
-  // (valor do produto + frete e comissão rateados na entrada). Pedido cancelado/rejeitado não conta.
+  // (valor do produto + frete e comissão rateados na entrada). Desconto do pedido já sai do preço;
+  // pedido cancelado, rejeitado ou aguardando aprovação não conta.
   async lucroPorLote(loteId: string) {
     const lote = await this.prisma.loteProduto.findUnique({
       where: { id: loteId },
@@ -536,7 +546,7 @@ export class RelatoriosService {
       where: {
         loteId,
         quantidade: { gt: 0 },
-        pedido: { status: { notIn: [StatusPedido.CANCELADO, StatusPedido.REJEITADO] } },
+        pedido: { status: { notIn: STATUS_FORA_DAS_VENDAS } },
       },
       include: {
         pedido: {
@@ -544,6 +554,8 @@ export class RelatoriosService {
             id: true,
             numero: true,
             data: true,
+            subtotal: true,
+            descontoValor: true,
             cliente: { select: { razaoSocialOuNome: true } },
           },
         },
@@ -554,7 +566,7 @@ export class RelatoriosService {
     const custoUnitario = Number(lote.valorUnitario);
     const linhas = vendas.map((v) => {
       const quantidade = Number(v.quantidade);
-      const faturamento = Number(v.valorTotal);
+      const faturamento = valorComDesconto(v.valorTotal, v.pedido);
       const custoTotal = custoUnitario * quantidade;
       return {
         pedidoId: v.pedido.id,

@@ -35,10 +35,11 @@ describe('MetasService', () => {
         pedido: { data: new Date('2026-11-03T02:00:00Z') },
         produto: { custo: 40 },
       },
+      // 100 com 50 de desconto no pedido: entra 50 no lucro
       {
         quantidade: 1,
-        valorTotal: 50,
-        pedido: { data: new Date('2026-11-02T15:00:00Z') },
+        valorTotal: 100,
+        pedido: { data: new Date('2026-11-02T15:00:00Z'), subtotal: 200, descontoValor: 100 },
         produto: { custo: null },
       },
       {
