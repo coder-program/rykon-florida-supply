@@ -91,6 +91,19 @@ describe('Usuários', () => {
     )
   })
 
+  it('motorista comercial: perfil único gravado como revendedor + motorista', async () => {
+    fake.quando('PUT /usuarios/:id', {})
+    abrir()
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Editar' }))[3])
+    const modal = janela('Editar Usuário')
+    fireEvent.change(within(modal).getByDisplayValue('Revendedor (compra para revender)'), {
+      target: { value: 'MOTORISTA_COMERCIAL' },
+    })
+    expect(within(modal).getByText(/entra no app do Motorista/)).toBeTruthy()
+    // Motorista comercial também exige o cadastro operacional completo
+    expect(within(modal).getByText(/cadastro operacional completo/)).toBeTruthy()
+  })
+
   it('validações do cadastro operacional e erros da API', async () => {
     let tentativa = 0
     fake.quando('POST /usuarios', () => {

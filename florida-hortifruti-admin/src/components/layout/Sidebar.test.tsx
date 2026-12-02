@@ -53,17 +53,22 @@ describe('Menu lateral', () => {
   it('supervisor vê todas as telas e o app de entregas', async () => {
     logar({ ...USUARIO, papel: 'SUPERVISOR' })
     fake.quando('GET /pedidos', { nada: 1 })
-    renderTela(<Sidebar open={false} onClose={() => {}} />)
+    renderTela(<Sidebar open={false} onClose={() => {}} />, { rota: '/financeiro' })
     expect(await screen.findByText('Minhas entregas')).toBeTruthy()
     expect(screen.getByText('Usuários')).toBeTruthy()
     expect(screen.getByText('Produtos')).toBeTruthy()
+    // Abas novas do Financeiro (com Comissões): nem o supervisor vê
+    expect(screen.queryByText('Comissões')).toBeNull()
+    expect(screen.queryByText('Contas a Pagar')).toBeNull()
     expect(document.body.style.overflow).toBe('')
   })
 
   it('administrativo vê as telas financeiras; vendedor não', async () => {
     logar({ ...USUARIO, papel: 'ADMINISTRATIVO' })
-    renderTela(<Sidebar open={false} onClose={() => {}} />)
+    renderTela(<Sidebar open={false} onClose={() => {}} />, { rota: '/financeiro?aba=pagar' })
     expect(screen.getByText('Investimentos')).toBeTruthy()
+    expect(screen.getByText('Comissões')).toBeTruthy()
+    expect(screen.getByText('Contas a Pagar').getAttribute('aria-current')).toBe('page')
     cleanup()
     logar({ ...USUARIO, papel: 'VENDEDOR' })
     renderTela(<Sidebar open={false} onClose={() => {}} />)

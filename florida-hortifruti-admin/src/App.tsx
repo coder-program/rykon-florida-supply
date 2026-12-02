@@ -8,6 +8,7 @@ import { LoginPage } from './pages/LoginPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { PedidosPage } from './pages/PedidosPage'
 import { ClientesPage } from './pages/ClientesPage'
+import { ContatosPage } from './pages/ContatosPage'
 import { ProdutosPage } from './pages/ProdutosPage'
 import { EstoquePage } from './pages/EstoquePage'
 import { LotesPage } from './pages/LotesPage'
@@ -23,7 +24,7 @@ import { AbrirPedidoPage } from './pages/AbrirPedidoPage'
 import { InvestimentosPage } from './pages/InvestimentosPage'
 import { AcompanhamentoEntregasPage } from './pages/AcompanhamentoEntregasPage'
 import { ROUTER_BASENAME } from './lib/session'
-import { rotasPermitidas } from './lib/permissoes'
+import { rotasPermitidas, veComissoes } from './lib/permissoes'
 
 const qc = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 30_000 } } })
 
@@ -31,6 +32,13 @@ const qc = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 3
 function SomenteFinanceiroRoute({ children }: { children: ReactNode }) {
   const { isFinanceiro } = useAuth()
   if (!isFinanceiro) return <Navigate to="/" replace />
+  return <>{children}</>
+}
+
+// Comissões: só administrador e administrativo/financeiro (nem o supervisor)
+function SomenteComissoesRoute({ children }: { children: ReactNode }) {
+  const { usuario } = useAuth()
+  if (!veComissoes(usuario?.papel)) return <Navigate to="/" replace />
   return <>{children}</>
 }
 
@@ -58,6 +66,7 @@ export default function App() {
                 <Route path="/metas" element={<MetasPage />} />
                 <Route path="/pedidos" element={<PedidosPage />} />
                 <Route path="/clientes" element={<ClientesPage />} />
+                <Route path="/contatos" element={<ContatosPage />} />
                 <Route path="/produtos" element={<ProdutosPage />} />
                 <Route path="/estoque" element={<EstoquePage />} />
                 <Route path="/lotes" element={<LotesPage />} />
@@ -73,6 +82,15 @@ export default function App() {
                     <SomenteFinanceiroRoute>
                       <UsuariosPage />
                     </SomenteFinanceiroRoute>
+                  }
+                />
+                {/* Comissões virou aba do Financeiro; o endereço antigo continua funcionando */}
+                <Route
+                  path="/comissoes"
+                  element={
+                    <SomenteComissoesRoute>
+                      <Navigate to="/financeiro?aba=comissoes" replace />
+                    </SomenteComissoesRoute>
                   }
                 />
                 <Route

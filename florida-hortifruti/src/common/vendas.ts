@@ -7,6 +7,19 @@ export const STATUS_FORA_DAS_VENDAS: StatusPedido[] = [
   StatusPedido.AGUARDANDO_APROVACAO,
 ];
 
+/**
+ * Desconto do pedido em R$. O % tem prioridade: o app do vendedor manda descontoValor 0 junto
+ * com o % (antes o 0 vencia e o pedido ficava com o valor cheio). Sem nenhum dos dois, `atual`.
+ */
+export function calcularDesconto(
+  subtotal: number,
+  dto: { descontoValor?: number | null; descontoPercentual?: number | null },
+  atual: number,
+) {
+  if (dto.descontoPercentual) return (subtotal * dto.descontoPercentual) / 100;
+  return dto.descontoValor ?? atual;
+}
+
 // O desconto é do pedido inteiro: cada item perde a mesma proporção do seu valor
 export function valorComDesconto(
   valorTotal: unknown,

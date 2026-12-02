@@ -199,3 +199,80 @@ describe('Financeiro', () => {
     expect(corpo[1].slice(0, 6)).toEqual(['#000000', '', '', 'OUTRA', '', 'ESTRANHA'])
   })
 })
+
+describe('Financeiro em abas', () => {
+  const total = (valor: number, quantidade = 1) => ({ valor, quantidade })
+  const parcela = {
+    id: 'pc1',
+    despesaId: 'd1',
+    descricao: 'Aluguel do galpão',
+    numero: 1,
+    totalParcelas: 3,
+    valor: 2500,
+    vencimento: '2026-12-10T15:00:00Z',
+    pagoEm: null,
+    formaPagamento: null,
+    comprovanteUrl: null,
+    pagoPor: null,
+    situacao: 'A_VENCER',
+    categoria: { id: 'c1', nome: 'Aluguel' },
+    centroCusto: null,
+    fornecedor: { id: 'f1', nome: 'Imobiliária Central' },
+    responsavel: 'Duda',
+  }
+
+  it('supervisor só vê Contas a Receber, sem as abas novas', async () => {
+    logar({ id: 's', nome: 'Sup', email: 's@x', papel: 'SUPERVISOR' })
+    renderTela(<FinanceiroPage />, { rota: '/?aba=pagar' })
+    expect(await screen.findByText('Pedidos, cobranças e recebimentos')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Contas a Pagar/ })).toBeNull()
+    expect(fake.feitas('GET', '/financeiro/contas-a-pagar')).toHaveLength(0)
+  })
+
+  it('conta a pagar: lista, paga a parcela e o fluxo mostra saldo inicial e final', async () => {
+    fake
+      .quando('GET /financeiro/contas-a-pagar', {
+        parcelas: [parcela],
+        comprasEstoque: [],
+        resumo: {
+          total: total(2500),
+          pago: total(0, 0),
+          pendente: total(2500),
+          vencido: total(0, 0),
+          proximos7dias: total(0, 0),
+          comprasEstoque: total(0, 0),
+        },
+      })
+      .quando('GET /financeiro/categorias-despesa', [{ id: 'c1', nome: 'Aluguel', ativo: true }])
+      .quando('GET /financeiro/centros-custo', [])
+      .quando('GET /fornecedores', [])
+      .quando('POST /financeiro/parcelas/:id/pagar', { ok: true })
+      .quando('GET /financeiro/fluxo-caixa', {
+        saldoInicial: 100,
+        entradas: 1000,
+        saidas: 570,
+        saldo: 430,
+        saldoFinal: 530,
+        porDia: [],
+        porOrigem: [],
+        saidasPorCategoria: [],
+        movimentos: [],
+      })
+    renderTela(<FinanceiroPage />)
+
+    fireEvent.click(await screen.findByRole('button', { name: /Contas a Pagar/ }))
+    expect(await screen.findByText('Aluguel do galpão (1/3)')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Pagar' }))
+    fireEvent.click(screen.getByRole('button', { name: /Confirmar pagamento de/ }))
+    await waitFor(() =>
+      expect(fake.feitas('POST', '/financeiro/parcelas/pc1/pagar')).toHaveLength(1),
+    )
+    expect(fake.feitas('POST', '/financeiro/parcelas/pc1/pagar')[0].data).toMatchObject({
+      formaPagamento: 'PIX',
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: /Fluxo de Caixa/ }))
+    expect(await screen.findByText('R$ 530,00')).toBeTruthy()
+    expect(screen.getByText('R$ 100,00')).toBeTruthy()
+  })
+})

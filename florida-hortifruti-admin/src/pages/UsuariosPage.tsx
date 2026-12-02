@@ -22,7 +22,18 @@ const PAPEL_COLOR: Record<string, string> = {
   MOTORISTA: 'bg-orange-100 text-orange-700',
   CLIENTE: 'bg-teal-100 text-teal-700',
   REVENDEDOR: 'bg-amber-100 text-amber-800',
+  MOTORISTA_COMERCIAL: 'bg-lime-100 text-lime-800',
 }
+
+// Motorista comercial = revendedor que também é motorista (tambemMotorista), num perfil só:
+// mesmo login no app do Motorista e no do Vendedor (com as regras de revendedor)
+const MOTORISTA_COMERCIAL = 'MOTORISTA_COMERCIAL'
+
+function perfilDoUsuario(u: { papel: string; tambemMotorista?: boolean }) {
+  return u.papel === 'REVENDEDOR' && u.tambemMotorista ? MOTORISTA_COMERCIAL : u.papel
+}
+
+const NOME_PERFIL: Record<string, string> = { MOTORISTA_COMERCIAL: 'MOTORISTA COMERCIAL' }
 
 const EMPTY = {
   nome: '',
@@ -158,7 +169,12 @@ function formatarEndereco(endereco: Endereco | null | undefined) {
 }
 
 function exigePerfilCompleto(papel: string) {
-  return papel === 'VENDEDOR' || papel === 'SUPERVISOR' || papel === 'MOTORISTA'
+  return (
+    papel === 'VENDEDOR' ||
+    papel === 'SUPERVISOR' ||
+    papel === 'MOTORISTA' ||
+    papel === MOTORISTA_COMERCIAL
+  )
 }
 
 function validarUsuarioForm(form: any): FormErros {
@@ -311,6 +327,7 @@ export function UsuariosPage() {
     setForm({
       ...EMPTY,
       ...usuario,
+      papel: perfilDoUsuario(usuario),
       tambemMotorista: !!usuario.tambemMotorista,
       senha: '',
       cpf: formatarCpf(usuario.cpf ?? ''),
@@ -393,9 +410,8 @@ export function UsuariosPage() {
                     <p className="font-semibold text-gray-900">{u.nome}</p>
                     <p className="text-xs text-gray-500">{u.email}</p>
                   </div>
-                  <Badge className={PAPEL_COLOR[u.papel]}>
-                    {u.papel}
-                    {u.tambemMotorista && ' + MOTORISTA'}
+                  <Badge className={PAPEL_COLOR[perfilDoUsuario(u)]}>
+                    {NOME_PERFIL[perfilDoUsuario(u)] ?? u.papel}
                   </Badge>
                 </div>
 
@@ -509,7 +525,9 @@ export function UsuariosPage() {
                         <p className="text-xs text-gray-500">{u.email}</p>
                       </td>
                       <td className="px-4 py-3">
-                        <Badge className={PAPEL_COLOR[u.papel]}>{u.papel}</Badge>
+                        <Badge className={PAPEL_COLOR[perfilDoUsuario(u)]}>
+                          {NOME_PERFIL[perfilDoUsuario(u)] ?? u.papel}
+                        </Badge>
                       </td>
                       <td className="px-4 py-3 text-gray-600">{u.cpf ?? '—'}</td>
                       <td className="px-4 py-3 text-gray-600">
@@ -608,8 +626,10 @@ export function UsuariosPage() {
             const payload: any = {
               nome: form.nome.trim(),
               email: form.email.trim(),
-              papel: form.papel,
-              ...(form.papel === 'REVENDEDOR' && { tambemMotorista: !!form.tambemMotorista }),
+              papel: form.papel === MOTORISTA_COMERCIAL ? 'REVENDEDOR' : form.papel,
+              ...((form.papel === 'REVENDEDOR' || form.papel === MOTORISTA_COMERCIAL) && {
+                tambemMotorista: form.papel === MOTORISTA_COMERCIAL,
+              }),
               cpf: form.cpf.trim() || undefined,
               dataNascimento: form.dataNascimento || undefined,
               telefone: form.telefone.trim() || undefined,
@@ -682,25 +702,17 @@ export function UsuariosPage() {
               <option value="VISAO_GERAL">Visão geral (TV: dashboard e metas)</option>
               <option value="MOTORISTA">Motorista</option>
               <option value="REVENDEDOR">Revendedor (compra para revender)</option>
+              <option value={MOTORISTA_COMERCIAL}>
+                Motorista comercial (motorista + revendedor)
+              </option>
               <option value="ADMINISTRATIVO">Administrativo/Financeiro</option>
               <option value="ADMINISTRADOR">Administrador</option>
             </Select>
-            {form.papel === 'REVENDEDOR' && (
-              <label className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 sm:col-span-2">
-                <input
-                  type="checkbox"
-                  className="mt-0.5 h-4 w-4 accent-green-600"
-                  checked={form.tambemMotorista}
-                  onChange={(e) => set('tambemMotorista', e.target.checked)}
-                />
-                <span>
-                  <span className="font-medium">Também é motorista</span>
-                  <span className="block text-xs text-amber-800">
-                    Com o mesmo login, entra no app do Motorista e pode receber entregas, além de
-                    vender como revendedor.
-                  </span>
-                </span>
-              </label>
+            {form.papel === MOTORISTA_COMERCIAL && (
+              <p className="rounded-lg border border-lime-200 bg-lime-50 p-3 text-xs text-lime-900 sm:col-span-2">
+                Com o mesmo login, entra no app do Motorista (entregas) e no app do Vendedor, onde
+                vende como revendedor, com as mesmas regras e restrições.
+              </p>
             )}
             <Input
               label="CPF"
@@ -925,8 +937,8 @@ export function UsuariosPage() {
                   <p className="text-lg font-semibold text-gray-900">{detalhesAbertos.nome}</p>
                   <p className="text-sm text-gray-500">{detalhesAbertos.email}</p>
                 </div>
-                <Badge className={PAPEL_COLOR[detalhesAbertos.papel]}>
-                  {detalhesAbertos.papel}
+                <Badge className={PAPEL_COLOR[perfilDoUsuario(detalhesAbertos)]}>
+                  {NOME_PERFIL[perfilDoUsuario(detalhesAbertos)] ?? detalhesAbertos.papel}
                 </Badge>
               </div>
               <div className="mt-4 grid grid-cols-1 gap-3 text-sm text-gray-700 sm:grid-cols-2">

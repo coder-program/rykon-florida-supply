@@ -170,6 +170,33 @@ describe('ClientesService', () => {
     expect(prisma.contatoCliente.findMany).toHaveBeenCalledTimes(2);
   });
 
+  it('contatos do mês: vendedor vê só os dele; dono do contato remove', async () => {
+    prisma.cliente.findMany.mockResolvedValue([{ id: 'c', razaoSocialOuNome: 'A' }]);
+    prisma.contatoCliente.findMany.mockResolvedValue([]);
+    prisma.contatoCliente.groupBy.mockResolvedValue([
+      { clienteId: 'c', _max: { data: new Date('2026-12-01T15:00:00Z') } },
+    ]);
+    const r = await service.contatosDoMes('2026-12', { id: 'v', papel: 'VENDEDOR' } as any);
+    expect(r.clientes[0].ultimoContato).toEqual(new Date('2026-12-01T15:00:00Z'));
+    const where = prisma.contatoCliente.findMany.mock.calls[0][0].where;
+    expect(where.usuarioId).toBe('v');
+    expect(where.data.gte.toISOString()).toBe('2026-12-01T03:00:00.000Z');
+    expect(where.data.lt.toISOString()).toBe('2027-01-01T03:00:00.000Z');
+
+    await service.contatosDoMes('2026-12', ADMIN as any);
+    expect(prisma.contatoCliente.findMany.mock.calls[1][0].where.usuarioId).toBeUndefined();
+    await expect(service.contatosDoMes('2026-13', ADMIN as any)).rejects.toThrow('Mês inválido');
+
+    prisma.contatoCliente.findUnique.mockResolvedValue({ id: 'k', usuarioId: 'outro' });
+    await expect(
+      service.removerContato('k', { id: 'v', papel: 'VENDEDOR' } as any),
+    ).rejects.toThrow('seus contatos');
+    await service.removerContato('k', ADMIN as any);
+    expect(prisma.contatoCliente.delete).toHaveBeenCalledWith({ where: { id: 'k' } });
+    prisma.contatoCliente.findUnique.mockResolvedValue(null);
+    await expect(service.removerContato('x', ADMIN as any)).rejects.toThrow('não encontrado');
+  });
+
   it('inativa e reativa', async () => {
     await service.remove('c');
     await service.reativar('c');

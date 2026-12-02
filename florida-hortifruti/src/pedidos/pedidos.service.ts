@@ -30,6 +30,7 @@ import {
 import { StorageService } from '../common/storage.service';
 import { clienteParaRevendedor, PAPEIS_VENDEDOR, vendeSoOSeu } from '../common/papeis';
 import { dataEfetiva } from '../common/data-efetiva';
+import { calcularDesconto } from '../common/vendas';
 import { registrarHistoricoStatus } from './historico-status.util';
 import { montarAvisoCobranca } from '../financeiro/avisos-cobranca.util';
 import { NotificacoesService } from '../notificacoes/notificacoes.service';
@@ -100,10 +101,7 @@ export class PedidosService implements OnApplicationBootstrap {
     const subtotal = itensCalculados.reduce((acc, i) => acc + i.valorTotal, 0);
     // Frete e desconto do revendedor são entre ele e o cliente dele
     const frete = revendedor ? 0 : (dto.valorFrete ?? 0);
-    const desconto = revendedor
-      ? 0
-      : (dto.descontoValor ??
-        (dto.descontoPercentual ? (subtotal * dto.descontoPercentual) / 100 : 0));
+    const desconto = revendedor ? 0 : calcularDesconto(subtotal, dto, 0);
     const totalFinal = subtotal + frete - desconto;
     if (totalFinal < 0) {
       throw new BadRequestException('O desconto não pode ser maior que o valor do pedido');
@@ -827,11 +825,7 @@ export class PedidosService implements OnApplicationBootstrap {
     }));
     const subtotal = itensCalculados.reduce((acc, i) => acc + i.valorTotal, 0);
     const frete = dto.valorFrete ?? Number(pedido.valorFrete);
-    const desconto =
-      dto.descontoValor ??
-      (dto.descontoPercentual
-        ? (subtotal * dto.descontoPercentual) / 100
-        : Number(pedido.descontoValor));
+    const desconto = calcularDesconto(subtotal, dto, Number(pedido.descontoValor));
     const totalFinal = subtotal + frete - desconto;
     if (totalFinal < 0) {
       throw new BadRequestException('O desconto não pode ser maior que o valor do pedido');
@@ -878,7 +872,12 @@ export class PedidosService implements OnApplicationBootstrap {
           valorFrete: frete,
           freteInclusoNoPreco: dto.freteInclusoNoPreco ?? pedido.freteInclusoNoPreco,
           descontoValor: desconto,
-          descontoPercentual: dto.descontoPercentual,
+          // Desconto em R$ informado na edição substitui o % antigo
+          descontoPercentual: dto.descontoPercentual
+            ? dto.descontoPercentual
+            : dto.descontoValor !== undefined
+              ? null
+              : undefined,
           totalFinal,
           formaPagamento: dto.formaPagamento ?? pedido.formaPagamento,
           dataVencimento: dto.dataVencimento ? new Date(dto.dataVencimento) : pedido.dataVencimento,
@@ -1208,6 +1207,16 @@ export class PedidosService implements OnApplicationBootstrap {
         'Há uma solicitação de alteração pendente. Aprove ou negue antes de continuar.',
       );
     }
+    // Venda do revendedor abaixo do preço sugerido só avança pela aprovação (a autorização)
+    if (
+      pedidoAtual.aguardandoAutorizacaoPreco &&
+      novoStatus !== StatusPedido.CANCELADO &&
+      novoStatus !== StatusPedido.REJEITADO
+    ) {
+      throw new BadRequestException(
+        'Pedido aguardando autorização: venda abaixo do preço sugerido. Aprove o pedido para autorizar.',
+      );
+    }
     // Cancelar pedido que já baixou estoque devolve as caixas ao lote de origem
     const devolverEstoque =
       novoStatus === StatusPedido.CANCELADO &&
@@ -1290,6 +1299,16 @@ export class PedidosService implements OnApplicationBootstrap {
     if (pedido.statusPagamento === StatusPagamento.PAGO) {
       throw new BadRequestException(
         'Este pedido está pago. Reabra o pagamento no Financeiro antes de excluir.',
+      );
+    }
+    // Comissão já paga fica no histórico: estorne o pagamento da comissão antes
+    const comissaoPaga = await this.prisma.comissaoPedido.findFirst({
+      where: { pedidoId: id, pagamentoId: { not: null } },
+      select: { id: true },
+    });
+    if (comissaoPaga) {
+      throw new BadRequestException(
+        'A comissão deste pedido já foi paga. Estorne o pagamento da comissão antes de excluir.',
       );
     }
     const devolucoes = await this.prisma.logAuditoria.count({

@@ -47,6 +47,8 @@ import { baixarReciboVenda } from '../lib/recibo'
 import { useAuth } from '../contexts/useAuth'
 import { CompartilharWhatsApp } from '../components/CompartilharWhatsApp'
 import { Paginacao } from '../components/ui/Paginacao'
+import { ComissaoPedido } from '../components/ComissaoPedido'
+import { veComissoes } from '../lib/permissoes'
 
 // Lista paginada na API: só a página atual vem do servidor (a lista inteira deixava a tela lenta)
 const POR_PAGINA_PEDIDOS = 50
@@ -169,6 +171,7 @@ export function PedidosPage() {
   const qc = useQueryClient()
   const navigate = useNavigate()
   const { usuario } = useAuth()
+  const podeComissao = veComissoes(usuario?.papel)
   // Admin/administrativo confirmam entrega sem foto; supervisor (que às vezes entrega) com foto
   const entregaSemFoto = usuario?.papel === 'ADMINISTRADOR' || usuario?.papel === 'ADMINISTRATIVO'
   const podeMarcarEntregue = entregaSemFoto || usuario?.papel === 'SUPERVISOR'
@@ -1213,6 +1216,14 @@ export function PedidosPage() {
 
             {!['AGUARDANDO_APROVACAO', 'REJEITADO'].includes(pedidoSelecionado.status) && (
               <RastreioLotesPedido pedidoId={pedidoSelecionado.id} />
+            )}
+
+            {podeComissao && (
+              <ComissaoPedido
+                key={pedidoSelecionado.id}
+                pedidoId={pedidoSelecionado.id}
+                valorVenda={Number(pedidoSelecionado.totalFinal)}
+              />
             )}
 
             {pedidoSelecionado.vendedor?.papel === 'REVENDEDOR' &&

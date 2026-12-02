@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { AppModule } from './app.module';
 import { AuthController } from './auth/auth.controller';
 import { ClientesController } from './clientes/clientes.controller';
+import { ComissoesController } from './comissoes/comissoes.controller';
+import { ContasPagarController } from './contas-pagar/contas-pagar.controller';
 import { DevolucoesController } from './devolucoes/devolucoes.controller';
 import { EnderecosController } from './enderecos/enderecos.controller';
 import { EntregasController } from './entregas/entregas.controller';
@@ -45,6 +47,8 @@ function servicoFalso() {
 const CONTROLLERS: [string, new (...args: any[]) => any, number][] = [
   ['Auth', AuthController, 1],
   ['Clientes', ClientesController, 2],
+  ['Comissoes', ComissoesController, 1],
+  ['ContasPagar', ContasPagarController, 1],
   ['Devolucoes', DevolucoesController, 1],
   ['Enderecos', EnderecosController, 1],
   ['Entregas', EntregasController, 1],

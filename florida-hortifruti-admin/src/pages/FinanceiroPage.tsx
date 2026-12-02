@@ -1,4 +1,5 @@
-import { Fragment, useState } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   DollarSign,
@@ -10,6 +11,11 @@ import {
   FileSpreadsheet,
   FileText,
   Wallet,
+  CalendarDays,
+  Layers,
+  Percent,
+  ArrowLeftRight,
+  BarChart3,
 } from 'lucide-react'
 import { jsPDF } from 'jspdf'
 import autoTable from 'jspdf-autotable'
@@ -29,6 +35,13 @@ import { Badge } from '../components/ui/Badge'
 import { Button } from '../components/ui/Button'
 import { Input, Select } from '../components/ui/Input'
 import { AvisosCobranca } from './AvisosCobranca'
+import { ComissoesPage } from './ComissoesPage'
+import { veComissoes } from '../lib/permissoes'
+import { KpiCard } from './financeiro/comum'
+import { ContasPagarAba } from './financeiro/ContasPagarAba'
+import { GastosAba } from './financeiro/GastosAba'
+import { FluxoCaixaAba } from './financeiro/FluxoCaixaAba'
+import { ResumoAba } from './financeiro/ResumoAba'
 import {
   RegistrarPagamentoModal,
   type PedidoPagamento,
@@ -46,33 +59,6 @@ const SITUACAO_CONFIG: Record<string, { label: string; badge: string; row: strin
 function situacaoTexto(c: any) {
   const label = SITUACAO_CONFIG[c.situacaoCalculada]?.label ?? c.situacaoCalculada
   return pagoParcialmente(c) ? `${label} (pago parcialmente)` : label
-}
-
-function KpiCard({
-  label,
-  value,
-  sub,
-  icon: Icon,
-  color,
-}: {
-  label: string
-  value: string
-  sub?: string
-  icon: any
-  color: string
-}) {
-  return (
-    <div className="bg-white rounded-xl border border-gray-200 p-5 flex items-center gap-4">
-      <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${color}`}>
-        <Icon className="w-5 h-5" />
-      </div>
-      <div>
-        <p className="text-xs text-gray-500">{label}</p>
-        <p className="text-lg font-bold text-gray-900 sm:text-xl">{value}</p>
-        {sub && <p className="text-xs text-gray-400 mt-0.5">{sub}</p>}
-      </div>
-    </div>
-  )
 }
 
 const PERIODOS = [
@@ -101,7 +87,7 @@ function getPeriodoDates(p: string) {
   return { dataInicio: fmt(i), dataFim: fmt(hoje) }
 }
 
-export function FinanceiroPage() {
+function ContasAReceber() {
   const qc = useQueryClient()
   // Supervisor vê e registra pagamentos; reabrir (estornar) fica com o financeiro
   const { isFinanceiro } = useAuth()
@@ -236,10 +222,8 @@ export function FinanceiroPage() {
 
   return (
     <div>
-      <PageHeader
-        title="Financeiro"
-        subtitle="Contas a receber e fluxo de caixa"
-        actions={
+      <div className="flex flex-wrap justify-end gap-2 px-4 pt-4 md:px-6">
+        {
           <div className="flex flex-wrap items-center gap-2">
             <div className="flex gap-1 bg-gray-100 p-1 rounded-lg">
               {PERIODOS.map((p) => (
@@ -264,7 +248,7 @@ export function FinanceiroPage() {
             </Button>
           </div>
         }
-      />
+      </div>
 
       <div className="space-y-6 p-4 md:p-6">
         {/* KPIs */}
@@ -639,6 +623,94 @@ export function FinanceiroPage() {
       </div>
 
       <RegistrarPagamentoModal pedido={pagando} onClose={() => setPagando(null)} />
+    </div>
+  )
+}
+
+type Aba = { id: string; label: string; subtitulo: string; icone: any; conteudo: () => ReactNode }
+
+const emPainel = (conteudo: ReactNode) => <div className="p-4 md:p-6">{conteudo}</div>
+
+export const ABAS_FINANCEIRO: Aba[] = [
+  {
+    id: 'receber',
+    label: 'Contas a Receber',
+    subtitulo: 'Pedidos, cobranças e recebimentos',
+    icone: DollarSign,
+    conteudo: () => <ContasAReceber />,
+  },
+  {
+    id: 'pagar',
+    label: 'Contas a Pagar',
+    subtitulo: 'Vencimentos, parcelas e pagamentos',
+    icone: CalendarDays,
+    conteudo: () => emPainel(<ContasPagarAba />),
+  },
+  {
+    id: 'gastos',
+    label: 'Gastos Operacionais',
+    subtitulo: 'Despesas por categoria e centro de custo',
+    icone: Layers,
+    conteudo: () => emPainel(<GastosAba />),
+  },
+  {
+    id: 'comissoes',
+    label: 'Comissões',
+    subtitulo: 'Representantes, percentuais e pagamentos',
+    icone: Percent,
+    conteudo: () => <ComissoesPage embutido />,
+  },
+  {
+    id: 'fluxo',
+    label: 'Fluxo de Caixa',
+    subtitulo: 'Entradas, saídas e saldo financeiro',
+    icone: ArrowLeftRight,
+    conteudo: () => emPainel(<FluxoCaixaAba />),
+  },
+  {
+    id: 'resumo',
+    label: 'Resumo Financeiro',
+    subtitulo: 'Indicadores e resultado consolidados',
+    icone: BarChart3,
+    conteudo: () => emPainel(<ResumoAba />),
+  },
+]
+
+// Financeiro em abas (?aba=). As abas novas são só do administrador e do financeiro; o
+// supervisor continua vendo apenas Contas a Receber, como antes
+export function FinanceiroPage() {
+  const { usuario } = useAuth()
+  const [params, setParams] = useSearchParams()
+  const abas = veComissoes(usuario?.papel) ? ABAS_FINANCEIRO : ABAS_FINANCEIRO.slice(0, 1)
+  const aba = abas.find((a) => a.id === params.get('aba')) ?? abas[0]
+
+  return (
+    <div>
+      <PageHeader title="Financeiro" subtitle={aba.subtitulo} />
+      {abas.length > 1 && (
+        <nav
+          aria-label="Abas do financeiro"
+          className="flex gap-2 overflow-x-auto border-b border-gray-200 bg-white px-4 py-3 md:px-6"
+        >
+          {abas.map(({ id, label, icone: Icone }) => (
+            <button
+              key={id}
+              type="button"
+              aria-current={id === aba.id ? 'page' : undefined}
+              onClick={() => setParams(id === 'receber' ? {} : { aba: id })}
+              className={`flex shrink-0 items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition-colors ${
+                id === aba.id
+                  ? 'border-green-700 bg-green-700 text-white'
+                  : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
+              }`}
+            >
+              <Icone className="h-4 w-4" />
+              {label}
+            </button>
+          ))}
+        </nav>
+      )}
+      {aba.conteudo()}
     </div>
   )
 }

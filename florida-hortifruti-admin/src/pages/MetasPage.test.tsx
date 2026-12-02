@@ -137,6 +137,8 @@ describe('Metas', () => {
     expect(within(modal).getByText('1,2% ao mês')).toBeTruthy()
     expect(within(modal).getByText(/R\$\s1\.996,80/)).toBeTruthy()
     expect(within(modal).getAllByText('4 dias')).toHaveLength(1)
+    // Em andamento: data final = hoje do servidor até a próxima suplementação
+    expect(within(modal).getByText('18/11/2026')).toBeTruthy()
   })
 
   it('sem suplementação não mostra o cartão', async () => {

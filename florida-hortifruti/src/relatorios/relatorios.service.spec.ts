@@ -176,8 +176,19 @@ describe('RelatoriosService', () => {
 
     prisma.itemPedido.aggregate.mockResolvedValue({ _sum: { quantidade: null } });
     prisma.pedido.aggregate.mockResolvedValue({ _sum: { totalFinal: 9 } });
+    // Em aberto/vencido = o que falta receber (descontados os pagamentos), vencido pela data
+    prisma.pedido.findMany.mockResolvedValue([
+      { totalFinal: 100, dataVencimento: null, pagamentos: [{ valor: 40 }] },
+      { totalFinal: 50, dataVencimento: new Date('2020-01-01'), pagamentos: [] },
+      { totalFinal: 30, dataVencimento: new Date('2999-01-01'), pagamentos: [{ valor: 30 }] },
+    ]);
     const sem = await service.dashboard();
-    expect(sem).toMatchObject({ totalVendas: 9, caixasVendidas: 0, valoresEmAberto: 9 });
+    expect(sem).toMatchObject({
+      totalVendas: 9,
+      caixasVendidas: 0,
+      valoresEmAberto: 60,
+      valoresVencidos: 50,
+    });
     expect(prisma.pedido.groupBy.mock.calls[1][0].where).toBeUndefined();
   });
 

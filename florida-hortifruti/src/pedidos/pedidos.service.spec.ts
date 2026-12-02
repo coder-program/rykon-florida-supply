@@ -143,6 +143,12 @@ describe('PedidosService', () => {
 
       const pct: any = await service.create(dto({ descontoPercentual: 10 }), 'v');
       expect(pct).toMatchObject({ descontoValor: 6, totalFinal: 54, necessitaNF: false });
+      // App do vendedor manda descontoValor 0 junto com o %: vale o % (caso do Marcelo, 100%)
+      const integral: any = await service.create(
+        dto({ descontoValor: 0, descontoPercentual: 100 }),
+        'v',
+      );
+      expect(integral).toMatchObject({ descontoValor: 60, totalFinal: 0 });
       const sem: any = await service.create(
         dto({ itens: [{ produtoId: 'a', quantidade: 1, valorUnitario: 9 }] }),
         'v',
@@ -760,6 +766,14 @@ describe('PedidosService', () => {
       await expect(service.atualizarStatus('p', 'APROVADO', 'u')).rejects.toThrow(
         'alteração pendente',
       );
+    });
+
+    it('aguardando autorização de preço só sai pela aprovação ou cancelamento', async () => {
+      prisma.pedido.findUnique.mockResolvedValue(pedido({ aguardandoAutorizacaoPreco: true }));
+      await expect(service.atualizarStatus('p', 'EM_SEPARACAO', 'u')).rejects.toThrow(
+        'Aprove o pedido para autorizar',
+      );
+      await expect(service.atualizarStatus('p', 'CANCELADO', 'u')).resolves.toBeDefined();
     });
 
     it('cancelar pendente devolve só o lançamento; aprovado ou entregue devolve os itens', async () => {

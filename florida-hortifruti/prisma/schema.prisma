@@ -62,6 +62,10 @@ model Usuario {
   comprovantesEntrega         ComprovanteEntrega[]
   pagamentosPedidoRegistrados PagamentoPedido[]
   contatosCliente             ContatoCliente[]
+  comissoesRepresentante      ComissaoPedido[]             @relation("RepresentanteComissao")
+  pagamentosComissao          ComissaoPagamento[]          @relation("PagamentosComissao")
+  despesasRegistradas         Despesa[]                    @relation("DespesaRegistradaPor")
+  parcelasPagas               ParcelaDespesa[]             @relation("ParcelaPagaPor")
 
   investimentos          Investimento[]
   devolucoesInvestimento DevolucaoInvestimento[]
@@ -361,6 +365,8 @@ model Pedido {
   notificacoes          NotificacaoCliente[]
   pagamentos            PagamentoPedido[]
   historicoStatus       HistoricoStatusPedido[]
+  // Comissão do representante (só administrador e financeiro)
+  comissao              ComissaoPedido?
 
   @@index([entregadorId, status])
   @@map("pedidos")
@@ -565,7 +571,8 @@ model Fornecedor {
   ativo      Boolean  @default(true)
   criadoEm   DateTime @default(now())
 
-  compras CompraEstoque[]
+  compras  CompraEstoque[]
+  despesas Despesa[]
 
   @@map("fornecedores")
 }
@@ -789,4 +796,134 @@ model LocalizacaoMotorista {
   atualizadoEm DateTime @default(now())
 
   @@map("localizacoes_motorista")
+}
+
+// Comissão do representante (vendedor/motorista) sobre o valor final do pedido. Fica fora do
+// Pedido para nenhum outro perfil receber esses dados junto com o pedido: só administrador e
+// administrativo/financeiro veem. O status sai do status do pedido + pagamento (ComissoesService)
+model ComissaoPedido {
+  id              String             @id @default(uuid())
+  pedidoId        String             @unique
+  pedido          Pedido             @relation(fields: [pedidoId], references: [id], onDelete: Cascade)
+  representanteId String
+  representante   Usuario            @relation("RepresentanteComissao", fields: [representanteId], references: [id])
+  percentual      Decimal            @db.Decimal(5, 2)
+  // Pagamento ativo (não estornado) que quitou a comissão; nulo = ainda não paga
+  pagamentoId     String?
+  pagamento       ComissaoPagamento? @relation(fields: [pagamentoId], references: [id], onDelete: SetNull)
+  criadoEm        DateTime           @default(now())
+  atualizadoEm    DateTime           @updatedAt
+
+  itensPagamento ComissaoPagamentoItem[]
+
+  @@index([representanteId])
+  @@index([pagamentoId])
+  @@map("comissoes_pedido")
+}
+
+// Um pagamento quita várias comissões do mesmo representante. Estorno (só administrador)
+// devolve as comissões para pendente e mantém o pagamento no histórico
+model ComissaoPagamento {
+  id              String         @id @default(uuid())
+  representanteId String
+  representante   Usuario        @relation("PagamentosComissao", fields: [representanteId], references: [id])
+  valorTotal      Decimal        @db.Decimal(12, 2)
+  data            DateTime
+  formaPagamento  FormaPagamento
+  observacoes     String?
+  registradoPorId String
+  criadoEm        DateTime       @default(now())
+  estornadoEm     DateTime?
+  estornadoPorId  String?
+  motivoEstorno   String?
+
+  itens     ComissaoPagamentoItem[]
+  comissoes ComissaoPedido[]
+
+  @@index([representanteId])
+  @@map("comissoes_pagamentos")
+}
+
+// Retrato de cada comissão no dia do pagamento: o histórico não muda se o pedido mudar depois
+model ComissaoPagamentoItem {
+  id           String            @id @default(uuid())
+  pagamentoId  String
+  pagamento    ComissaoPagamento @relation(fields: [pagamentoId], references: [id], onDelete: Cascade)
+  comissaoId   String?
+  comissao     ComissaoPedido?   @relation(fields: [comissaoId], references: [id], onDelete: SetNull)
+  pedidoNumero Int
+  valorVenda   Decimal           @db.Decimal(10, 2)
+  percentual   Decimal           @db.Decimal(5, 2)
+  valor        Decimal           @db.Decimal(10, 2)
+
+  @@index([pagamentoId])
+  @@map("comissoes_pagamento_itens")
+}
+
+// ==========================================
+// FINANCEIRO: CONTAS A PAGAR E GASTOS OPERACIONAIS
+// ==========================================
+
+model CategoriaDespesa {
+  id       String    @id @default(uuid())
+  nome     String    @unique
+  ativo    Boolean   @default(true)
+  criadoEm DateTime  @default(now())
+  despesas Despesa[]
+
+  @@map("categorias_despesa")
+}
+
+model CentroCusto {
+  id       String    @id @default(uuid())
+  nome     String    @unique
+  ativo    Boolean   @default(true)
+  criadoEm DateTime  @default(now())
+  despesas Despesa[]
+
+  @@map("centros_custo")
+}
+
+// Conta a pagar (ou gasto já pago) dividida em parcelas. Um só registro por conta: a parcela
+// paga é o gasto operacional e a saída do fluxo de caixa, sem lançamento duplicado
+model Despesa {
+  id              String           @id @default(uuid())
+  descricao       String
+  categoriaId     String
+  categoria       CategoriaDespesa @relation(fields: [categoriaId], references: [id])
+  centroCustoId   String?
+  centroCusto     CentroCusto?     @relation(fields: [centroCustoId], references: [id])
+  fornecedorId    String?
+  fornecedor      Fornecedor?      @relation(fields: [fornecedorId], references: [id])
+  // Quem responde pelo gasto (texto livre: pode não ser usuário do sistema)
+  responsavel     String?
+  observacao      String?
+  registradoPorId String
+  registradoPor   Usuario          @relation("DespesaRegistradaPor", fields: [registradoPorId], references: [id])
+  criadoEm        DateTime         @default(now())
+
+  parcelas ParcelaDespesa[]
+
+  @@index([categoriaId])
+  @@map("despesas")
+}
+
+model ParcelaDespesa {
+  id             String          @id @default(uuid())
+  despesaId      String
+  despesa        Despesa         @relation(fields: [despesaId], references: [id], onDelete: Cascade)
+  numero         Int
+  valor          Decimal         @db.Decimal(12, 2)
+  vencimento     DateTime
+  // Pagamento: nulo = em aberto
+  pagoEm         DateTime?
+  formaPagamento FormaPagamento?
+  comprovanteUrl String?
+  pagoPorId      String?
+  pagoPor        Usuario?        @relation("ParcelaPagaPor", fields: [pagoPorId], references: [id])
+
+  @@index([despesaId])
+  @@index([vencimento])
+  @@index([pagoEm])
+  @@map("parcelas_despesa")
 }

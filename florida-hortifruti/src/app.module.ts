@@ -19,6 +19,8 @@ import { MetasModule } from './metas/metas.module';
 import { FornecedoresModule } from './fornecedores/fornecedores.module';
 import { InvestimentosModule } from './investimentos/investimentos.module';
 import { EntregasModule } from './entregas/entregas.module';
+import { ComissoesModule } from './comissoes/comissoes.module';
+import { ContasPagarModule } from './contas-pagar/contas-pagar.module';
 
 @Module({
   imports: [
@@ -42,6 +44,8 @@ import { EntregasModule } from './entregas/entregas.module';
     FornecedoresModule,
     InvestimentosModule,
     EntregasModule,
+    ComissoesModule,
+    ContasPagarModule,
   ],
 })
 export class AppModule {}

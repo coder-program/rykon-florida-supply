@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { Boxes, Plus, LogOut, RefreshCw, RotateCcw, Target } from 'lucide-react'
+import { Boxes, Plus, LogOut, RefreshCw, PhoneCall, RotateCcw, Target } from 'lucide-react'
 import { api } from '../lib/api'
 import { useAuth } from '../contexts/useAuth'
 import { formatBRL, formatDate, statusPedidoVisivel } from '../lib/utils'
@@ -137,6 +137,24 @@ export function HomePage() {
             <div className="text-left">
               <p className="font-bold text-gray-900">Estoque</p>
               <p className="text-xs text-gray-500">Caixas disponíveis para pedido</p>
+            </div>
+          </button>
+        </div>
+      )}
+
+      {!revendedor && (
+        <div className="px-4 mt-3">
+          <button
+            type="button"
+            onClick={() => navigate('/contatos')}
+            className="w-full cursor-pointer bg-white shadow-sm rounded-2xl px-5 py-4 flex items-center gap-4 border border-gray-200 active:scale-95 transition"
+          >
+            <div className="w-12 h-12 bg-sky-100 rounded-xl flex items-center justify-center shrink-0">
+              <PhoneCall className="w-6 h-6 text-sky-700" />
+            </div>
+            <div className="text-left">
+              <p className="font-bold text-gray-900">Contato com clientes</p>
+              <p className="text-xs text-gray-500">Marcar ligações e WhatsApp do mês</p>
             </div>
           </button>
         </div>

@@ -5,7 +5,6 @@ import {
   IsBoolean,
   IsEmail,
   IsIn,
-  IsNotEmpty,
   IsPhoneNumber,
   Length,
   Matches,
@@ -235,9 +234,10 @@ export class CreateContatoClienteDto {
   @IsIn(TIPOS_CONTATO, { message: 'Tipo de contato inválido' })
   tipo: string;
 
+  // Opcional: no calendário de contatos só se marca o dia e o tipo
+  @IsOptional()
   @IsString()
-  @IsNotEmpty({ message: 'Descreva o contato' })
-  resumo: string;
+  resumo?: string;
 
   // Dia do contato (YYYY-MM-DD); vazio = agora
   @IsOptional()

@@ -338,6 +338,19 @@ describe('Novo pedido', () => {
     expect(screen.getByRole('alert').textContent).toContain(
       'O valor informado está abaixo do preço sugerido. Entre em contato com seu responsável',
     )
+
+    // Confirmar repete o aviso; depois de enviar, o pedido fica aguardando autorização
+    continuar()
+    await esperarAvanco()
+    fireEvent.click(screen.getByRole('button', { name: 'Pix' }))
+    continuar()
+    await esperarAvanco()
+    expect(screen.getByRole('alert').textContent).toContain('Aguardando autorização')
+    fake.quando('POST /pedidos', { id: 'p9', aguardandoAutorizacaoPreco: true })
+    fireEvent.click(screen.getByRole('button', { name: /Enviar Pedido/ }))
+    expect(await screen.findByText('Pedido aguardando autorização')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Entendi' }))
+    expect(screen.getByTestId('rota').textContent).toBe('/')
   })
 
   describe('novo cliente', () => {

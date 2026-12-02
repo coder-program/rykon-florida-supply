@@ -7,7 +7,7 @@ import { Button } from './ui/Button'
 import { Input } from './ui/Input'
 
 // Reduz a foto antes de enviar (celular tira fotos de vários MB)
-async function comprimirFoto(file: File): Promise<string> {
+export async function comprimirFoto(file: File): Promise<string> {
   const url = URL.createObjectURL(file)
   try {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {

@@ -3,6 +3,7 @@ import type { FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AlertTriangle,
+  Calendar,
   CalendarOff,
   ChevronRight,
   Coins,
@@ -10,7 +11,9 @@ import {
   FileText,
   Target,
   Trash2,
+  TrendingDown,
   TrendingUp,
+  Percent,
 } from 'lucide-react'
 import { api } from '../lib/api'
 import { cn, formatBRL } from '../lib/utils'
@@ -190,9 +193,9 @@ function relatorioMetas(p: PeriodoResponse): Relatorio {
         headers: [
           'Data',
           'Meta diária original',
-          'Saldo acumulado anterior',
-          'Meta ajustada',
-          'Lucro realizado',
+          'Saldo acumulado do dia anterior',
+          'Nova meta ajustada',
+          'Lucro realizado do dia',
           'Saldo acumulado final',
           'Status',
         ],
@@ -546,7 +549,8 @@ export function MetasPage() {
                         <p className="text-lg font-semibold">
                           {formatBRL(suplementacaoAtual.valor)}
                         </p>
-                        <p className="text-[11px] text-white/60">
+                        <p className="flex items-center gap-1 text-[11px] text-white/60">
+                          <Calendar className="h-3 w-3" />
                           {dataBR(suplementacaoAtual.data)} · há {suplementacaoAtual.dias}{' '}
                           {suplementacaoAtual.dias === 1 ? 'dia' : 'dias'}
                         </p>
@@ -809,9 +813,11 @@ export function MetasPage() {
                     <tr className="border-b border-gray-100 text-left text-xs text-gray-500">
                       <th className="px-5 py-3 font-medium">Data</th>
                       <th className="px-3 py-3 text-right font-medium">Meta diária original</th>
-                      <th className="px-3 py-3 text-right font-medium">Saldo acumulado anterior</th>
-                      <th className="px-3 py-3 text-right font-medium">Meta ajustada</th>
-                      <th className="px-3 py-3 text-right font-medium">Lucro realizado</th>
+                      <th className="px-3 py-3 text-right font-medium">
+                        Saldo acumulado do dia anterior
+                      </th>
+                      <th className="px-3 py-3 text-right font-medium">Nova meta ajustada</th>
+                      <th className="px-3 py-3 text-right font-medium">Lucro realizado do dia</th>
                       <th className="px-3 py-3 text-right font-medium">Saldo acumulado final</th>
                       <th className="px-5 py-3 font-medium">Status</th>
                     </tr>
@@ -915,30 +921,49 @@ export function MetasPage() {
         {suplementacoes && (
           <div className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-4">
-              <div className="rounded-xl bg-[#103B28]/5 px-4 py-3">
-                <p className="text-xs text-gray-500">Total suplementado</p>
-                <p className={cn('text-lg font-bold', COR.verdeEscuro)}>
-                  {formatBRL(suplementacoes.resumo.total)}
-                </p>
-              </div>
-              <div className="rounded-xl bg-gray-50 px-4 py-3">
-                <p className="text-xs text-gray-500">Nº de suplementações</p>
-                <p className="text-lg font-bold text-gray-900">
-                  {suplementacoes.resumo.quantidade}
-                </p>
-              </div>
-              <div className="rounded-xl bg-gray-50 px-4 py-3">
-                <p className="text-xs text-gray-500">Taxa de correção</p>
-                <p className="text-lg font-bold text-gray-900">
-                  {pct(suplementacoes.resumo.taxaAtual)} ao mês
-                </p>
-              </div>
-              <div className="rounded-xl bg-red-50 px-4 py-3">
-                <p className="text-xs text-gray-500">Perda total estimada</p>
-                <p className="text-lg font-bold text-red-600">
-                  − {formatBRL(suplementacoes.resumo.perdaTotal)}
-                </p>
-              </div>
+              {[
+                {
+                  icone: Coins,
+                  rotulo: 'Total suplementado',
+                  valor: formatBRL(suplementacoes.resumo.total),
+                  fundo: 'bg-[#4E8A1E]/10',
+                  cor: COR.verdeEscuro,
+                },
+                {
+                  icone: Calendar,
+                  rotulo: 'Nº de suplementações',
+                  valor: String(suplementacoes.resumo.quantidade),
+                  fundo: 'bg-gray-50',
+                  cor: 'text-gray-900',
+                },
+                {
+                  icone: Percent,
+                  rotulo: 'Taxa de correção',
+                  valor: `${pct(suplementacoes.resumo.taxaAtual)} ao mês`,
+                  fundo: 'bg-[#4E8A1E]/10',
+                  cor: 'text-gray-900',
+                },
+                {
+                  icone: TrendingDown,
+                  rotulo: 'Perda total estimada',
+                  valor: `− ${formatBRL(suplementacoes.resumo.perdaTotal)}`,
+                  fundo: 'bg-red-50',
+                  cor: 'text-red-600',
+                },
+              ].map(({ icone: Icone, rotulo, valor, fundo, cor }) => (
+                <div
+                  key={rotulo}
+                  className={cn('flex items-center gap-3 rounded-xl px-4 py-3', fundo)}
+                >
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/70">
+                    <Icone className={cn('h-5 w-5', cor)} />
+                  </span>
+                  <div>
+                    <p className="text-xs text-gray-500">{rotulo}</p>
+                    <p className={cn('text-lg font-bold', cor)}>{valor}</p>
+                  </div>
+                </div>
+              ))}
             </div>
             <div className="overflow-x-auto rounded-xl border border-gray-100">
               <table className="w-full min-w-[820px] text-sm">
@@ -949,7 +974,9 @@ export function MetasPage() {
                     <th className="px-3 py-2.5 text-right font-medium">Valor suplementado</th>
                     <th className="px-3 py-2.5 font-medium">Data final</th>
                     <th className="px-3 py-2.5 font-medium">Duração</th>
-                    <th className="px-3 py-2.5 text-right font-medium">Perda estimada</th>
+                    <th className="px-3 py-2.5 text-right font-medium">
+                      Perda estimada ({pct(suplementacoes.resumo.taxaAtual)} a.m.)
+                    </th>
                     <th className="px-3 py-2.5 text-right font-medium">Valor real estimado</th>
                     <th className="px-4 py-2.5 font-medium">Observação</th>
                   </tr>
@@ -958,15 +985,24 @@ export function MetasPage() {
                   {suplementacoes.itens.map((s, i) => (
                     <tr
                       key={s.data}
-                      className={cn('border-t border-gray-50', s.emAndamento && 'bg-[#103B28]/5')}
+                      className={cn('border-t border-gray-50', s.emAndamento && 'bg-[#4E8A1E]/10')}
                     >
                       <td className="px-4 py-2.5 font-semibold text-gray-900">{i + 1}</td>
-                      <td className="px-3 py-2.5 whitespace-nowrap">{dataBR(s.data)}</td>
+                      <td className="px-3 py-2.5 whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1.5">
+                          <Calendar className="h-3.5 w-3.5 text-gray-400" />
+                          {dataBR(s.data)}
+                        </span>
+                      </td>
                       <td className="px-3 py-2.5 text-right font-semibold whitespace-nowrap">
                         {formatBRL(s.valor)}
                       </td>
                       <td className="px-3 py-2.5 whitespace-nowrap">
-                        {s.dataFinal ? dataBR(s.dataFinal) : '—'}
+                        {/* Sem novo aporte ainda: vai até hoje (a próxima fecha o período) */}
+                        <span className="inline-flex items-center gap-1.5">
+                          <Calendar className="h-3.5 w-3.5 text-gray-400" />
+                          {dataBR(s.dataFinal ?? suplementacoes.hoje)}
+                        </span>
                       </td>
                       <td className="px-3 py-2.5 whitespace-nowrap">
                         <span className="rounded-full bg-[#4E8A1E]/10 px-2 py-0.5 text-xs font-semibold text-[#4E8A1E]">
@@ -985,10 +1021,10 @@ export function MetasPage() {
                         {formatBRL(s.valorReal)}
                       </td>
                       <td className="px-4 py-2.5">
-                        <span className="flex flex-wrap items-center gap-2">
+                        <span className="flex flex-wrap items-center justify-between gap-2">
                           {s.motivo}
                           {s.emAndamento && (
-                            <span className="rounded-full bg-[#103B28] px-2 py-0.5 text-[11px] font-semibold text-white">
+                            <span className="rounded-full bg-[#4E8A1E] px-2.5 py-0.5 text-[11px] font-semibold text-white">
                               Em andamento
                             </span>
                           )}
@@ -1000,8 +1036,10 @@ export function MetasPage() {
               </table>
             </div>
             <p className="text-xs text-gray-500">
-              Cada suplementação vale até a próxima ser registrada. A perda estimada de poder de
-              compra é a taxa mensal proporcional aos dias de duração.
+              Cada suplementação vale até a próxima ser registrada, que preenche a data final. A
+              última fica em andamento, com os dias contados até hoje. A perda estimada de poder de
+              compra é a taxa mensal ({pct(suplementacoes.resumo.taxaAtual)}) proporcional aos dias
+              de duração.
             </p>
           </div>
         )}

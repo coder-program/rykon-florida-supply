@@ -11,7 +11,7 @@ import { PrismaService } from '../prisma.service';
 import { EnderecosService } from '../enderecos/enderecos.service';
 import { clienteParaRevendedor } from '../common/papeis';
 import { CreateClienteDto, CreateContatoClienteDto, UpdateClienteDto } from './dto/cliente.dto';
-import { dataEfetiva } from '../common/data-efetiva';
+import { dataEfetiva, hojeEmBrasilia } from '../common/data-efetiva';
 
 type UsuarioLogado = { id: string; papel: PapelUsuario };
 
@@ -220,7 +220,7 @@ export class ClientesService {
         clienteId,
         usuarioId,
         tipo: dto.tipo,
-        resumo: dto.resumo.trim(),
+        resumo: dto.resumo?.trim() ?? '',
         ...(dto.data ? { data: dataEfetiva(dto.data, 'Data do contato') } : {}),
         proximoContato: dto.proximoContato
           ? new Date(`${dto.proximoContato}T12:00:00-03:00`)
@@ -237,6 +237,57 @@ export class ClientesService {
       orderBy: [{ clienteId: 'asc' }, { data: 'desc' }, { criadoEm: 'desc' }],
       select: { clienteId: true, data: true, tipo: true, proximoContato: true },
     });
+  }
+
+  // Calendário de contatos (gestão de contato): clientes da Flórida, os contatos do mês e o
+  // último contato de cada um. Vendedor só vê os contatos que ele mesmo registrou.
+  async contatosDoMes(mes: string | undefined, usuario: UsuarioLogado) {
+    const ref = mes ?? hojeEmBrasilia().slice(0, 7);
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(ref)) throw new BadRequestException('Mês inválido');
+    const [ano, m] = ref.split('-').map(Number);
+    const seguinte = m === 12 ? `${ano + 1}-01` : `${ano}-${String(m + 1).padStart(2, '0')}`;
+    const doUsuario = usuario.papel === PapelUsuario.VENDEDOR ? { usuarioId: usuario.id } : {};
+
+    const [clientes, contatos, ultimos] = await Promise.all([
+      this.prisma.cliente.findMany({
+        where: { revendedorId: null, ativo: true },
+        select: { id: true, razaoSocialOuNome: true, nomeFantasia: true },
+        orderBy: { razaoSocialOuNome: 'asc' },
+      }),
+      this.prisma.contatoCliente.findMany({
+        where: {
+          ...doUsuario,
+          data: {
+            gte: new Date(`${ref}-01T00:00:00-03:00`),
+            lt: new Date(`${seguinte}-01T00:00:00-03:00`),
+          },
+        },
+        select: { id: true, clienteId: true, data: true, tipo: true, usuarioId: true },
+        orderBy: { data: 'asc' },
+      }),
+      this.prisma.contatoCliente.groupBy({
+        by: ['clienteId'],
+        where: doUsuario,
+        _max: { data: true },
+      }),
+    ]);
+
+    const ultimo = new Map(ultimos.map((u) => [u.clienteId, u._max.data]));
+    return {
+      mes: ref,
+      clientes: clientes.map((c) => ({ ...c, ultimoContato: ultimo.get(c.id) ?? null })),
+      contatos,
+    };
+  }
+
+  // Desmarcar um dia no calendário; vendedor só apaga o que ele registrou
+  async removerContato(contatoId: string, usuario: UsuarioLogado) {
+    const contato = await this.prisma.contatoCliente.findUnique({ where: { id: contatoId } });
+    if (!contato) throw new NotFoundException('Contato não encontrado');
+    if (usuario.papel === PapelUsuario.VENDEDOR && contato.usuarioId !== usuario.id) {
+      throw new ForbiddenException('Você só pode remover os seus contatos');
+    }
+    return this.prisma.contatoCliente.delete({ where: { id: contatoId } });
   }
 
   async remove(id: string) {

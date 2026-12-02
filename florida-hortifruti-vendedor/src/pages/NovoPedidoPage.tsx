@@ -368,6 +368,27 @@ function EtapaCliente({
 const AVISO_ABAIXO_SUGERIDO =
   '⚠️ O valor informado está abaixo do preço sugerido. Entre em contato com seu responsável para solicitar a autorização da venda por esse valor.'
 
+// Preço sugerido do lote; sem ele, para o revendedor vale o do produto (mesma regra da API,
+// que deixa o pedido "Aguardando autorização" quando ele vende abaixo disso)
+function precoSugeridoItem(
+  item: Item,
+  lotes: LoteDisponivel[],
+  produtos: any[],
+  revendedor: boolean,
+) {
+  const doLote = lotes.find((l) => l.id === item.loteId)?.precoSugeridoVenda ?? null
+  if (doLote != null || !revendedor) return doLote
+  const doProduto = Number(produtos.find((p) => p.id === item.produtoId)?.precoSugerido)
+  return doProduto > 0 ? doProduto : null
+}
+
+function revendaAbaixoDoSugerido(itens: Item[], lotes: LoteDisponivel[], produtos: any[]) {
+  return itens.some((i) => {
+    const sugerido = precoSugeridoItem(i, lotes, produtos, true)
+    return sugerido != null && i.valorUnitario < sugerido
+  })
+}
+
 function EtapaProdutos({ itens, onChange }: { itens: Item[]; onChange: (itens: Item[]) => void }) {
   // Revendedor digita o preço que cobra do cliente dele; o da Flórida vem na aprovação
   const revendedor = useAuth().usuario?.papel === 'REVENDEDOR'
@@ -389,15 +410,8 @@ function EtapaProdutos({ itens, onChange }: { itens: Item[]; onChange: (itens: I
     return lotes.find((l) => l.id === loteId)?.quantidadeDisponivel ?? 0
   }
 
-  // Preço sugerido do lote; para o revendedor cai no preço sugerido do produto (mesma regra
-  // da API, que pede autorização quando ele vende abaixo disso)
   function precoSugerido(item: Item) {
-    const doLote = lotes.find((l) => l.id === item.loteId)?.precoSugeridoVenda ?? null
-    if (doLote != null || !revendedor) return doLote
-    const doProduto = Number(
-      (produtos as any[]).find((p) => p.id === item.produtoId)?.precoSugerido,
-    )
-    return doProduto > 0 ? doProduto : null
+    return precoSugeridoItem(item, lotes, produtos as any[], revendedor)
   }
 
   function atualizar(index: number, patch: Partial<Item>) {
@@ -960,9 +974,32 @@ function EtapaExtras({
 // ── Etapa 4: confirmação ────────────────────────────────────────────────────
 function EtapaConfirmar({ dados }: { dados: DadosPedido }) {
   const { subtotal, desconto, total } = calcularTotais(dados)
+  const revendedor = useAuth().usuario?.papel === 'REVENDEDOR'
+  // Mesmas listas da etapa de produtos (já em cache)
+  const { data: produtos = [] } = useQuery({
+    queryKey: ['produtos'],
+    queryFn: () => api.get('/produtos').then((r) => garantirLista(r.data)),
+    enabled: revendedor,
+  })
+  const { data: lotes = [] } = useQuery<LoteDisponivel[]>({
+    queryKey: ['lotes-disponiveis'],
+    queryFn: () => api.get('/estoque/lotes/disponiveis').then((r) => garantirLista(r.data)),
+    enabled: revendedor,
+  })
+  const precisaAutorizacao =
+    revendedor && revendaAbaixoDoSugerido(dados.itens, lotes, produtos as any[])
 
   return (
     <div className="flex-1 overflow-y-auto px-4 pt-4 pb-6 space-y-4">
+      {precisaAutorizacao && (
+        <p
+          role="alert"
+          className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-sm font-medium text-amber-800"
+        >
+          {AVISO_ABAIXO_SUGERIDO} O pedido ficará como <strong>Aguardando autorização</strong> até
+          ser aprovado.
+        </p>
+      )}
       <div className="bg-white rounded-xl border border-gray-100 p-4 space-y-2 text-sm">
         <div className="flex items-start justify-between gap-4">
           <span className="text-gray-500 shrink-0">Cliente</span>
@@ -1084,8 +1121,15 @@ export function NovoPedidoPage() {
   }>({ aberto: false, titulo: '', mensagem: '' })
   const errosCliente = validarNovoCliente(formCliente)
 
+  const [sairAoFecharAviso, setSairAoFecharAviso] = useState(false)
+
   function abrirFeedback(titulo: string, mensagem: string) {
     setFeedback({ aberto: true, titulo, mensagem })
+  }
+
+  function fecharFeedback() {
+    setFeedback((s) => ({ ...s, aberto: false }))
+    if (sairAoFecharAviso) navigate('/')
   }
 
   const { data: estados = [] } = useQuery({
@@ -1167,12 +1211,18 @@ export function NovoPedidoPage() {
         necessitaRecibo: dados.necessitaRecibo,
         observacoes: dados.observacoes || undefined,
       }),
-    onSuccess: () => {
+    onSuccess: (r) => {
       limparRascunho()
       // As caixas saem do lote no lançamento: saldo atualizado para o próximo pedido
       qc.invalidateQueries({ queryKey: ['lotes-disponiveis'] })
       qc.invalidateQueries({ queryKey: ['produtos'] })
-      navigate('/')
+      if (!r.data?.aguardandoAutorizacaoPreco) return navigate('/')
+      // Abaixo do preço sugerido: avisa antes de voltar (fecha o aviso -> início)
+      setSairAoFecharAviso(true)
+      abrirFeedback(
+        'Pedido aguardando autorização',
+        `${AVISO_ABAIXO_SUGERIDO} O pedido ficará como "Aguardando autorização" até ser aprovado.`,
+      )
     },
     onError: (erro: any) => {
       const mensagem = erro?.response?.data?.message
@@ -1647,7 +1697,7 @@ export function NovoPedidoPage() {
               </div>
               <button
                 type="button"
-                onClick={() => setFeedback((s) => ({ ...s, aberto: false }))}
+                onClick={fecharFeedback}
                 className="cursor-pointer rounded-lg p-1.5 text-gray-400 transition hover:bg-gray-100 hover:text-gray-600"
                 aria-label="Fechar aviso"
               >
@@ -1660,7 +1710,7 @@ export function NovoPedidoPage() {
             <div className="mt-4 flex justify-end">
               <button
                 type="button"
-                onClick={() => setFeedback((s) => ({ ...s, aberto: false }))}
+                onClick={fecharFeedback}
                 className="cursor-pointer rounded-xl bg-green-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-green-700"
               >
                 Entendi

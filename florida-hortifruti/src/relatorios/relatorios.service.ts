@@ -342,17 +342,20 @@ export class RelatoriosService {
     const devolucoesWhere: any = { acao: 'REGISTRAR_DEVOLUCAO' };
     if (data) devolucoesWhere.data = data;
 
-    const [totalVendas, totalPedidos, emAberto, vencidos, estoque, devolucoesLogs, porStatusRaw] =
+    const [totalVendas, totalPedidos, pendentes, estoque, devolucoesLogs, porStatusRaw] =
       await Promise.all([
         this.prisma.pedido.aggregate({ where: base, _sum: { totalFinal: true } }),
         this.prisma.pedido.count({ where: base }),
-        this.prisma.pedido.aggregate({
-          where: { ...base, statusPagamento: StatusPagamento.EM_ABERTO },
-          _sum: { totalFinal: true },
-        }),
-        this.prisma.pedido.aggregate({
-          where: { ...base, statusPagamento: StatusPagamento.VENCIDO },
-          _sum: { totalFinal: true },
+        this.prisma.pedido.findMany({
+          where: {
+            ...base,
+            statusPagamento: { in: [StatusPagamento.EM_ABERTO, StatusPagamento.VENCIDO] },
+          },
+          select: {
+            totalFinal: true,
+            dataVencimento: true,
+            pagamentos: { select: { valor: true } },
+          },
         }),
         this.estoqueAtual(query),
         this.prisma.logAuditoria.findMany({ where: devolucoesWhere, select: { detalhes: true } }),
@@ -411,6 +414,17 @@ export class RelatoriosService {
       }
     }
 
+    // Só o que falta receber (total menos pagamentos já registrados); vencido = data passou
+    let valoresEmAberto = 0;
+    let valoresVencidos = 0;
+    const agora = new Date();
+    for (const p of pendentes) {
+      const pago = p.pagamentos.reduce((acc, pg) => acc + Number(pg.valor), 0);
+      const saldo = Math.max(0, Number(p.totalFinal) - pago);
+      if (p.dataVencimento && new Date(p.dataVencimento) < agora) valoresVencidos += saldo;
+      else valoresEmAberto += saldo;
+    }
+
     const caixasVendidas = await this.prisma.itemPedido.aggregate({
       where: { pedido: base },
       _sum: { quantidade: true },
@@ -420,8 +434,8 @@ export class RelatoriosService {
       totalVendas: totalVendas._sum.totalFinal ?? 0,
       totalPedidos,
       caixasVendidas: caixasVendidas._sum.quantidade ?? 0,
-      valoresEmAberto: emAberto._sum.totalFinal ?? 0,
-      valoresVencidos: vencidos._sum.totalFinal ?? 0,
+      valoresEmAberto: Math.round(valoresEmAberto * 100) / 100,
+      valoresVencidos: Math.round(valoresVencidos * 100) / 100,
       estoque,
       devolucoes,
       porStatus,

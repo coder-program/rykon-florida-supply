@@ -170,8 +170,14 @@ describe('acesso', () => {
     }) as any;
 
   it('RolesGuard', () => {
-    const guard = (papeis?: string[]) => new RolesGuard({ getAllAndOverride: () => papeis } as any);
+    const guard = (papeis?: string[], semSupervisor = false) =>
+      new RolesGuard({
+        getAllAndOverride: (chave: string) => (chave === 'roles' ? papeis : semSupervisor),
+      } as any);
     expect(guard(undefined).canActivate(contexto('VENDEDOR'))).toBe(true);
+    // Comissões: só administrador e financeiro, nem o supervisor
+    expect(guard(['ADMINISTRADOR'], true).canActivate(contexto('SUPERVISOR'))).toBe(false);
+    expect(guard(['ADMINISTRADOR'], true).canActivate(contexto('ADMINISTRADOR'))).toBe(true);
     expect(guard([]).canActivate(contexto('VENDEDOR'))).toBe(true);
     expect(guard(['ADMINISTRADOR']).canActivate(contexto('VENDEDOR'))).toBe(false);
     expect(guard(['ADMINISTRADOR']).canActivate(contexto())).toBe(false);

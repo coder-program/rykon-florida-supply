@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { NavLink, useLocation } from 'react-router-dom'
+import { Link, NavLink, useLocation } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import {
   LayoutDashboard,
@@ -20,12 +20,13 @@ import {
   ExternalLink,
   PiggyBank,
   MapPinned,
+  PhoneCall,
   X,
 } from 'lucide-react'
 import { useAuth } from '../../contexts/useAuth'
 import { cn } from '../../lib/utils'
 import { api } from '../../lib/api'
-import { rotasPermitidas } from '../../lib/permissoes'
+import { rotasPermitidas, veComissoes } from '../../lib/permissoes'
 import logo from '../../assets/logo.png'
 
 // App do motorista (mesmo domínio, em /motorista); o supervisor usa para as entregas dele
@@ -39,6 +40,7 @@ const navItems = [
   { to: '/entregas', icon: MapPinned, label: 'Acompanhar entregas' },
   { to: '/solicitacoes', icon: ClipboardList, label: 'Solicitações de Alteração' },
   { to: '/clientes', icon: Users, label: 'Clientes' },
+  { to: '/contatos', icon: PhoneCall, label: 'Contato com clientes' },
   { to: '/produtos', icon: Package, label: 'Produtos' },
   { to: '/estoque', icon: Warehouse, label: 'Estoque' },
   { to: '/lotes', icon: Boxes, label: 'Lotes' },
@@ -47,6 +49,17 @@ const navItems = [
   { to: '/investimentos', icon: PiggyBank, label: 'Investimentos' },
   { to: '/relatorios', icon: BarChart3, label: 'Relatórios' },
   { to: '/usuarios', icon: UserCog, label: 'Usuários' },
+]
+
+// Abas do Financeiro (submenu). Só administrador e administrativo/financeiro veem as abas;
+// o supervisor abre o Financeiro direto em Contas a Receber
+const ABAS_FINANCEIRO = [
+  { id: 'receber', label: 'Contas a Receber' },
+  { id: 'pagar', label: 'Contas a Pagar' },
+  { id: 'gastos', label: 'Gastos Operacionais' },
+  { id: 'comissoes', label: 'Comissões' },
+  { id: 'fluxo', label: 'Fluxo de Caixa' },
+  { id: 'resumo', label: 'Resumo Financeiro' },
 ]
 
 // Só administrador e administrativo/financeiro
@@ -152,33 +165,59 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
                   : true,
             )
             .map(({ to, icon: Icon, label }) => (
-              <NavLink
-                key={to}
-                to={to}
-                end={to === '/'}
-                className={({ isActive }) =>
-                  cn(
-                    'flex min-h-11 items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors',
-                    isActive
-                      ? 'bg-white/10 text-white shadow-[inset_3px_0_0_#e25a16]'
-                      : 'text-green-100/80 hover:bg-white/5 hover:text-white',
-                  )
-                }
-              >
-                <Icon className="h-4 w-4" />
-                <span className="flex items-center gap-2">
-                  {label}
-                  {to === '/pedidos' && pedidosNovos > 0 && (
-                    <span
-                      className="inline-flex min-w-5 items-center justify-center rounded-full bg-ember px-1.5 py-0.5 text-[11px] font-bold leading-none text-white"
-                      aria-label={`${pedidosNovos} pedidos novos aguardando aprovação`}
-                      title={`${pedidosNovos} pedidos novos aguardando aprovação`}
-                    >
-                      {pedidosNovos}
-                    </span>
+              <div key={to}>
+                <NavLink
+                  to={to}
+                  end={to === '/'}
+                  className={({ isActive }) =>
+                    cn(
+                      'flex min-h-11 items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors',
+                      isActive
+                        ? 'bg-white/10 text-white shadow-[inset_3px_0_0_#e25a16]'
+                        : 'text-green-100/80 hover:bg-white/5 hover:text-white',
+                    )
+                  }
+                >
+                  <Icon className="h-4 w-4" />
+                  <span className="flex items-center gap-2">
+                    {label}
+                    {to === '/pedidos' && pedidosNovos > 0 && (
+                      <span
+                        className="inline-flex min-w-5 items-center justify-center rounded-full bg-ember px-1.5 py-0.5 text-[11px] font-bold leading-none text-white"
+                        aria-label={`${pedidosNovos} pedidos novos aguardando aprovação`}
+                        title={`${pedidosNovos} pedidos novos aguardando aprovação`}
+                      >
+                        {pedidosNovos}
+                      </span>
+                    )}
+                  </span>
+                </NavLink>
+                {to === '/financeiro' &&
+                  location.pathname === '/financeiro' &&
+                  veComissoes(usuario?.papel) && (
+                    <div className="mt-1 space-y-0.5 pl-7">
+                      {ABAS_FINANCEIRO.map((aba) => {
+                        const ativa =
+                          (new URLSearchParams(location.search).get('aba') ?? 'receber') === aba.id
+                        return (
+                          <Link
+                            key={aba.id}
+                            to={aba.id === 'receber' ? '/financeiro' : `/financeiro?aba=${aba.id}`}
+                            aria-current={ativa ? 'page' : undefined}
+                            className={cn(
+                              'flex min-h-9 items-center rounded-lg px-3 py-1.5 text-sm transition-colors',
+                              ativa
+                                ? 'bg-green-100 font-medium text-forest-900'
+                                : 'text-green-100/80 hover:bg-white/5 hover:text-white',
+                            )}
+                          >
+                            {aba.label}
+                          </Link>
+                        )
+                      })}
+                    </div>
                   )}
-                </span>
-              </NavLink>
+              </div>
             ))}
           {isSupervisor && (
             <a

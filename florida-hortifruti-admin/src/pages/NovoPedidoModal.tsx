@@ -8,6 +8,14 @@ import { Button } from '../components/ui/Button'
 import { Input, Select } from '../components/ui/Input'
 import { ClienteFormModal } from '../components/ClienteFormModal'
 import { BuscaCliente } from '../components/BuscaCliente'
+import {
+  ComissaoCampos,
+  COMISSAO_VAZIA,
+  erroComissao,
+  percentualComissao,
+} from '../components/ComissaoCampos'
+import { useAuth } from '../contexts/useAuth'
+import { veComissoes } from '../lib/permissoes'
 
 const LIMITE_OBSERVACOES_PEDIDO = 255
 
@@ -62,6 +70,8 @@ export function NovoPedidoModal({ open, onClose }: { open: boolean; onClose: () 
   const [necessitaNF, setNecessitaNF] = useState(false)
   const [necessitaRecibo, setNecessitaRecibo] = useState(false)
   const [observacoes, setObservacoes] = useState('')
+  const podeComissao = veComissoes(useAuth().usuario?.papel)
+  const [comissao, setComissao] = useState(COMISSAO_VAZIA)
   const [feedback, setFeedback] = useState<{ aberto: boolean; titulo: string; mensagem: string }>({
     aberto: false,
     titulo: '',
@@ -91,8 +101,8 @@ export function NovoPedidoModal({ open, onClose }: { open: boolean; onClose: () 
   })
 
   const criar = useMutation({
-    mutationFn: () =>
-      api.post('/pedidos', {
+    mutationFn: async () => {
+      const { data: pedido } = await api.post('/pedidos', {
         clienteId,
         data: dataPedido,
         itens: itens.map((i) => ({
@@ -108,13 +118,33 @@ export function NovoPedidoModal({ open, onClose }: { open: boolean; onClose: () 
         necessitaNF,
         necessitaRecibo,
         observacoes: observacoes || undefined,
-      }),
-    onSuccess: () => {
+      })
+      // Comissão vai à parte (rota só do financeiro); se falhar, o pedido já está criado
+      if (!podeComissao || !comissao.representanteId) return { comissaoFalhou: false }
+      try {
+        await api.put(`/comissoes/pedido/${pedido.id}`, {
+          representanteId: comissao.representanteId,
+          percentual: percentualComissao(comissao),
+        })
+        return { comissaoFalhou: false }
+      } catch {
+        return { comissaoFalhou: true }
+      }
+    },
+    onSuccess: ({ comissaoFalhou }) => {
       qc.invalidateQueries({ queryKey: ['pedidos'] })
+      qc.invalidateQueries({ queryKey: ['comissoes'] })
       // As caixas saem do lote no lançamento: saldo atualizado para o próximo pedido
       qc.invalidateQueries({ queryKey: ['lotes-disponiveis'] })
       qc.invalidateQueries({ queryKey: ['produtos'] })
       reset()
+      if (comissaoFalhou) {
+        abrirFeedback(
+          'Pedido criado sem a comissão',
+          'O pedido foi criado, mas não foi possível salvar a comissão. Abra o pedido e defina a comissão no detalhe.',
+        )
+        return
+      }
       onClose()
     },
     onError: (erro: any) => {
@@ -137,6 +167,7 @@ export function NovoPedidoModal({ open, onClose }: { open: boolean; onClose: () 
     setNecessitaNF(false)
     setNecessitaRecibo(false)
     setObservacoes('')
+    setComissao(COMISSAO_VAZIA)
   }
 
   function lotesDoProduto(produtoId: string) {
@@ -236,6 +267,11 @@ export function NovoPedidoModal({ open, onClose }: { open: boolean; onClose: () 
     }
     if (precoInvalido) {
       abrirFeedback('Preço obrigatório', 'Informe o preço de venda de cada produto.')
+      return
+    }
+    const erro = podeComissao ? erroComissao(comissao) : null
+    if (erro) {
+      abrirFeedback('Comissão', erro)
       return
     }
     criar.mutate()
@@ -488,6 +524,14 @@ export function NovoPedidoModal({ open, onClose }: { open: boolean; onClose: () 
           />
           Necessita Recibo de Venda
         </label>
+        {podeComissao && (
+          <ComissaoCampos
+            value={comissao}
+            onChange={setComissao}
+            valorVenda={total}
+            aviso="A comissão não entra no total a pagar até o pedido ser aprovado."
+          />
+        )}
         <Input
           label="Observações"
           value={observacoes}

@@ -61,6 +61,29 @@ export class ClientesController {
     return this.clientesService.ultimosContatos();
   }
 
+  // Calendário do mês: vendedor registra e vê os dele; escritório e supervisor veem todos
+  @Get('contatos/mes')
+  @Roles(
+    PapelUsuario.VENDEDOR,
+    PapelUsuario.SUPERVISOR,
+    PapelUsuario.ADMINISTRATIVO,
+    PapelUsuario.ADMINISTRADOR,
+  )
+  contatosDoMes(@Query('mes') mes: string | undefined, @Request() req: any) {
+    return this.clientesService.contatosDoMes(mes, req.user);
+  }
+
+  @Delete('contatos/:contatoId')
+  @Roles(
+    PapelUsuario.VENDEDOR,
+    PapelUsuario.SUPERVISOR,
+    PapelUsuario.ADMINISTRATIVO,
+    PapelUsuario.ADMINISTRADOR,
+  )
+  removerContato(@Param('contatoId') contatoId: string, @Request() req: any) {
+    return this.clientesService.removerContato(contatoId, req.user);
+  }
+
   @Get(':id/contatos')
   @Roles(PapelUsuario.SUPERVISOR, PapelUsuario.ADMINISTRATIVO, PapelUsuario.ADMINISTRADOR)
   async contatos(@Param('id') id: string, @Request() req: any) {
@@ -69,7 +92,12 @@ export class ClientesController {
   }
 
   @Post(':id/contatos')
-  @Roles(PapelUsuario.SUPERVISOR, PapelUsuario.ADMINISTRATIVO, PapelUsuario.ADMINISTRADOR)
+  @Roles(
+    PapelUsuario.VENDEDOR,
+    PapelUsuario.SUPERVISOR,
+    PapelUsuario.ADMINISTRATIVO,
+    PapelUsuario.ADMINISTRADOR,
+  )
   async registrarContato(
     @Param('id') id: string,
     @Body() dto: CreateContatoClienteDto,

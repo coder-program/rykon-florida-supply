@@ -122,12 +122,10 @@ export class EstoqueController {
     PapelUsuario.ADMINISTRADOR,
     PapelUsuario.REVENDEDOR,
   )
-  async lotesDisponiveis(@Request() req: any, @Query('produtoId') produtoId?: string) {
-    const lotes = await this.estoqueService.lotesDisponiveis(produtoId);
-    // Preço sugerido sai do custo da Flórida: o revendedor vê só as caixas
-    return req.user.papel === PapelUsuario.REVENDEDOR
-      ? lotes.map((l) => ({ ...l, precoSugeridoVenda: null }))
-      : lotes;
+  // O revendedor também vê o preço sugerido de venda do lote: abaixo dele o pedido
+  // precisa de autorização (mesma referência que a API usa em PedidosService.create)
+  lotesDisponiveis(@Query('produtoId') produtoId?: string) {
+    return this.estoqueService.lotesDisponiveis(produtoId);
   }
 
   @Get('lotes/proximo-numero')

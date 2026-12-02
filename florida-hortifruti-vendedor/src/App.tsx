@@ -10,6 +10,7 @@ import { DetalhePedidoPage } from './pages/DetalhePedidoPage'
 import { AbrirPedidoPage } from './pages/AbrirPedidoPage'
 import { DevolucoesPage } from './pages/DevolucoesPage'
 import { EstoquePage } from './pages/EstoquePage'
+import { ContatosPage } from './pages/ContatosPage'
 import { ROUTER_BASENAME } from './lib/session'
 import { PageTransition } from './components/PageTransition'
 
@@ -65,6 +66,14 @@ function AppRoutes() {
           element={
             <PrivateRoute>
               <EstoquePage />
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path="/contatos"
+          element={
+            <PrivateRoute>
+              <ContatosPage />
             </PrivateRoute>
           }
         />
