@@ -49,6 +49,11 @@ export class PagarComissoesDto {
   @IsString()
   @MaxLength(500)
   observacoes?: string;
+
+  // Conta bancária do pagamento
+  @IsOptional()
+  @IsString()
+  contaBancariaId?: string;
 }
 
 export class EstornarPagamentoDto {

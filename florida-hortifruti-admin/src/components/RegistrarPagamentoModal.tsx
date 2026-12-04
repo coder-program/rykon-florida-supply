@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
+import { ContaBancariaSelect, comConta } from './ContaBancariaSelect'
 import { FORMA_PAGAMENTO_LABEL, FORMAS_PAGAMENTO, formatBRL, hojeISO } from '../lib/utils'
 import { Modal } from './ui/Modal'
 import { Button } from './ui/Button'
@@ -36,6 +37,7 @@ export function RegistrarPagamentoModal({
   const [parcial, setParcial] = useState(false)
   const [valor, setValor] = useState<number | ''>('')
   const [forma, setForma] = useState(() => formaInicial(pedido))
+  const [conta, setConta] = useState('')
   const [pedidoAtual, setPedidoAtual] = useState(pedido?.id)
   // Trocou de pedido com o modal montado: recomeça pela forma do novo pedido
   if (pedido?.id !== pedidoAtual) {
@@ -49,6 +51,7 @@ export function RegistrarPagamentoModal({
     setData(hojeISO())
     setParcial(false)
     setValor('')
+    setConta('')
     registrar.reset()
     onClose()
   }
@@ -60,9 +63,14 @@ export function RegistrarPagamentoModal({
           valor: Number(valor),
           data,
           formaPagamento: forma,
+          ...comConta(conta),
         })
       } else {
-        await api.post(`/financeiro/marcar-pago/${pedido!.id}`, { data, formaPagamento: forma })
+        await api.post(`/financeiro/marcar-pago/${pedido!.id}`, {
+          data,
+          formaPagamento: forma,
+          ...comConta(conta),
+        })
       }
     },
     onSuccess: () => {
@@ -114,6 +122,7 @@ export function RegistrarPagamentoModal({
             </option>
           ))}
         </Select>
+        <ContaBancariaSelect value={conta} onChange={setConta} />
         <label className="flex items-center gap-2 text-sm text-gray-700">
           <input
             type="checkbox"

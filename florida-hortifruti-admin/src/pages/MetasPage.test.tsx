@@ -133,7 +133,7 @@ describe('Metas', () => {
     const modal = await janela('Histórico de Suplementações da Meta Diária')
     expect(within(modal).getByText('Complemento da meta')).toBeTruthy()
     expect(within(modal).getByText('09/11/2026')).toBeTruthy()
-    expect(within(modal).getByText('Em andamento')).toBeTruthy()
+    expect(within(modal).getByText('Em vigor')).toBeTruthy()
     expect(within(modal).getByText('1,2% ao mês')).toBeTruthy()
     expect(within(modal).getByText(/R\$\s1\.996,80/)).toBeTruthy()
     expect(within(modal).getAllByText('4 dias')).toHaveLength(1)

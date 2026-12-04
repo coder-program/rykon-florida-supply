@@ -74,12 +74,8 @@ export class ClientesController {
   }
 
   @Delete('contatos/:contatoId')
-  @Roles(
-    PapelUsuario.VENDEDOR,
-    PapelUsuario.SUPERVISOR,
-    PapelUsuario.ADMINISTRATIVO,
-    PapelUsuario.ADMINISTRADOR,
-  )
+  // Escritório (administrador e financeiro) só consulta os contatos
+  @Roles(PapelUsuario.VENDEDOR, PapelUsuario.SUPERVISOR)
   removerContato(@Param('contatoId') contatoId: string, @Request() req: any) {
     return this.clientesService.removerContato(contatoId, req.user);
   }
@@ -92,12 +88,8 @@ export class ClientesController {
   }
 
   @Post(':id/contatos')
-  @Roles(
-    PapelUsuario.VENDEDOR,
-    PapelUsuario.SUPERVISOR,
-    PapelUsuario.ADMINISTRATIVO,
-    PapelUsuario.ADMINISTRADOR,
-  )
+  // Escritório (administrador e financeiro) só consulta os contatos
+  @Roles(PapelUsuario.VENDEDOR, PapelUsuario.SUPERVISOR)
   async registrarContato(
     @Param('id') id: string,
     @Body() dto: CreateContatoClienteDto,

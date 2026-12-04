@@ -134,7 +134,7 @@ export function ComissaoCampos({
           ) : (
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               <div className="rounded-lg bg-gray-50 px-3 py-2">
-                <p className="text-xs text-gray-500">Valor da venda</p>
+                <p className="text-xs text-gray-500">Valor dos produtos (sem entrega)</p>
                 <p className="font-semibold text-gray-900">{formatBRL(valorVenda)}</p>
               </div>
               <div className="rounded-lg bg-green-50 px-3 py-2">

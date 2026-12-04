@@ -107,13 +107,13 @@ describe('Comissão no detalhe do pedido', () => {
     )
   })
 
-  it('financeiro não edita comissão já vinculada; erro da API aparece', async () => {
+  it('financeiro edita comissão já vinculada; erro da API aparece', async () => {
     logar({ ...USUARIO, papel: 'ADMINISTRATIVO' })
     fake
       .quando('GET /comissoes/pedido/:id', { comissao: comissao(), historico: [] })
       .quando('POST /comissoes/pagamentos', new ErroApi(409, ['Já paga', 'por outra pessoa']))
     renderTela(<ComissaoPedido pedidoId="p1" valorVenda={200} />)
-    expect(await screen.findByText(/somente administradores/)).toBeTruthy()
+    expect(await screen.findByRole('button', { name: 'Salvar alterações' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: /Confirmar pagamento/ }))
     expect(await screen.findByText('Já paga por outra pessoa')).toBeTruthy()
   })
@@ -164,6 +164,7 @@ describe('Comissão no detalhe do pedido', () => {
     })
     renderTela(<ComissaoPedido pedidoId="p1" valorVenda={200} />)
     expect(await screen.findByText(/Comissão já paga em —/)).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'Estornar pagamento' })).toBeNull()
+    // Financeiro também estorna
+    expect(screen.getByRole('button', { name: 'Estornar pagamento' })).toBeTruthy()
   })
 })

@@ -4,7 +4,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
 import { FinanceiroService } from './financeiro.service';
-import { MarcarPagoDto, RegistrarPagamentoDto } from './dto/financeiro.dto';
+import { MarcarPagoDto, ReabrirPagamentoDto, RegistrarPagamentoDto } from './dto/financeiro.dto';
 
 @Controller('financeiro')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -52,6 +52,7 @@ export class FinanceiroController {
       req.user.papel,
       dto?.data,
       dto?.formaPagamento,
+      dto?.contaBancariaId,
     );
   }
 
@@ -70,8 +71,12 @@ export class FinanceiroController {
   // Estorno da quitação: só o financeiro, mesmo com o supervisor vendo a aba
   @Post('reabrir/:pedidoId')
   @Roles(PapelUsuario.ADMINISTRATIVO, PapelUsuario.ADMINISTRADOR)
-  reabrir(@Param('pedidoId') pedidoId: string, @Request() req: any) {
-    return this.financeiroService.reabrir(pedidoId, req.user.id);
+  reabrir(
+    @Param('pedidoId') pedidoId: string,
+    @Body() dto: ReabrirPagamentoDto,
+    @Request() req: any,
+  ) {
+    return this.financeiroService.reabrir(pedidoId, req.user.id, dto?.motivo);
   }
 
   @Post('notificacoes-vencimento')

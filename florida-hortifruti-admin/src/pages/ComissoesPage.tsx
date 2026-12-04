@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, CheckCircle2, Clock, Coins, Eye } from 'lucide-react'
 import { api } from '../lib/api'
+import { ContaBancariaSelect, comConta } from '../components/ContaBancariaSelect'
 import {
   cn,
   FORMA_PAGAMENTO_LABEL,
@@ -20,7 +21,6 @@ import {
   type LinhaComissao,
 } from '../lib/comissoes'
 import { usePaginado } from '../lib/usePaginado'
-import { useAuth } from '../contexts/useAuth'
 import { PageHeader } from '../components/ui/PageHeader'
 import { TableScroll } from '../components/ui/TableScroll'
 import { Paginacao } from '../components/ui/Paginacao'
@@ -68,9 +68,9 @@ function mensagemErro(e: unknown) {
 // embutido: aba do Financeiro, que já mostra o título da página
 export function ComissoesPage({ embutido = false }: { embutido?: boolean }) {
   const qc = useQueryClient()
-  const isAdmin = useAuth().usuario?.papel === 'ADMINISTRADOR'
   const [filtro, setFiltro] = useState(FILTRO_INICIAL)
   const [selecionadas, setSelecionadas] = useState<string[]>([])
+  const [conta, setConta] = useState('')
   const [pagamento, setPagamento] = useState({
     data: hojeISO(),
     formaPagamento: 'PIX',
@@ -121,6 +121,7 @@ export function ComissoesPage({ embutido = false }: { embutido?: boolean }) {
         data: pagamento.data,
         formaPagamento: pagamento.formaPagamento,
         observacoes: pagamento.observacoes || undefined,
+        ...comConta(conta),
       }),
     onSuccess: () => {
       setSelecionadas([])
@@ -296,7 +297,7 @@ export function ComissoesPage({ embutido = false }: { embutido?: boolean }) {
                   <th className="px-3 py-2.5 font-medium">Data da venda</th>
                   <th className="px-3 py-2.5 font-medium">Nº do pedido</th>
                   <th className="px-3 py-2.5 font-medium">Cliente</th>
-                  <th className="px-3 py-2.5 text-right font-medium">Valor da venda</th>
+                  <th className="px-3 py-2.5 text-right font-medium">Base (sem entrega)</th>
                   <th className="px-3 py-2.5 font-medium">Representante</th>
                   <th className="px-3 py-2.5 text-right font-medium">Percentual</th>
                   <th className="px-3 py-2.5 text-right font-medium">Valor da comissão</th>
@@ -403,6 +404,7 @@ export function ComissoesPage({ embutido = false }: { embutido?: boolean }) {
                 <p className="text-lg font-bold text-green-800">{formatBRL(totalSelecionado)}</p>
               </div>
             </div>
+            <ContaBancariaSelect value={conta} onChange={setConta} />
             <Input
               label="Observações"
               maxLength={500}
@@ -483,7 +485,7 @@ export function ComissoesPage({ embutido = false }: { embutido?: boolean }) {
                       </p>
                     )}
                   </div>
-                  {isAdmin && !p.estornadoEm && (
+                  {!p.estornadoEm && (
                     <Button
                       size="sm"
                       variant="secondary"

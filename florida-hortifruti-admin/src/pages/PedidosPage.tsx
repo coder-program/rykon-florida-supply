@@ -28,6 +28,7 @@ import {
   statusPedidoVisivel,
   FORMA_PAGAMENTO_LABEL,
   FORMAS_PAGAMENTO,
+  formatDateTime,
 } from '../lib/utils'
 import { PageHeader } from '../components/ui/PageHeader'
 import { TableScroll } from '../components/ui/TableScroll'
@@ -176,8 +177,8 @@ export function PedidosPage() {
   const entregaSemFoto = usuario?.papel === 'ADMINISTRADOR' || usuario?.papel === 'ADMINISTRATIVO'
   const podeMarcarEntregue = entregaSemFoto || usuario?.papel === 'SUPERVISOR'
   const podeExcluirPedido = podeMarcarEntregue
-  // Venda de revendedor abaixo do preço sugerido: só administrador/financeiro autoriza
-  const podeAutorizarPreco = entregaSemFoto
+  // Venda de revendedor abaixo do preço sugerido: administrador, financeiro ou supervisor autoriza
+  const podeAutorizarPreco = podeMarcarEntregue
   // Pedido que acabou de ser aprovado: destaca o envio pelo WhatsApp
   const [recemAprovado, setRecemAprovado] = useState<string | null>(null)
   const [entregando, setEntregando] = useState<{ id: string; numero: number } | null>(null)
@@ -939,14 +940,21 @@ export function PedidosPage() {
                   ⚠️ O revendedor informou um preço de venda abaixo do preço sugerido.{' '}
                   {podeAutorizarPreco
                     ? 'Ao aprovar, você autoriza a venda por esse valor.'
-                    : 'Só o administrador ou o financeiro pode autorizar.'}
+                    : 'Só o administrador, o financeiro ou o supervisor pode autorizar.'}
                 </p>
               )}
+            {pedidoSelecionado.autorizacaoPreco && (
+              <p className="rounded-lg border border-orange-200 bg-orange-50 px-3 py-2 text-sm text-orange-900">
+                Venda abaixo do preço sugerido autorizada por{' '}
+                <strong>{pedidoSelecionado.autorizacaoPreco.por ?? 'usuário removido'}</strong> em{' '}
+                {formatDateTime(pedidoSelecionado.autorizacaoPreco.em)}
+              </p>
+            )}
             {!['AGUARDANDO_APROVACAO', 'REJEITADO', 'CANCELADO'].includes(
               pedidoSelecionado.status,
             ) && (
               <CompartilharWhatsApp
-                key={pedidoSelecionado.id}
+                key={`whatsapp-${pedidoSelecionado.id}`}
                 pedido={pedidoSelecionado}
                 destaque={recemAprovado === pedidoSelecionado.id}
               />
@@ -1220,9 +1228,11 @@ export function PedidosPage() {
 
             {podeComissao && (
               <ComissaoPedido
-                key={pedidoSelecionado.id}
+                key={`comissao-${pedidoSelecionado.id}`}
                 pedidoId={pedidoSelecionado.id}
-                valorVenda={Number(pedidoSelecionado.totalFinal)}
+                valorVenda={
+                  Number(pedidoSelecionado.totalFinal) - Number(pedidoSelecionado.valorFrete ?? 0)
+                }
               />
             )}
 

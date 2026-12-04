@@ -9,6 +9,7 @@ import {
   hojeISO,
 } from '../../lib/utils'
 import { comprimirFoto } from '../../components/MarcarEntregueModal'
+import { ContaBancariaSelect, comConta } from '../../components/ContaBancariaSelect'
 import { Modal } from '../../components/ui/Modal'
 import { Button } from '../../components/ui/Button'
 import { Input, Select } from '../../components/ui/Input'
@@ -68,9 +69,11 @@ export function PagarParcelaModal({
 }) {
   const qc = useQueryClient()
   const [form, setForm] = useState({ data: hojeISO(), formaPagamento: 'PIX', comprovante: '' })
+  const [conta, setConta] = useState('')
 
   function fechar() {
     setForm({ data: hojeISO(), formaPagamento: 'PIX', comprovante: '' })
+    setConta('')
     pagar.reset()
     onClose()
   }
@@ -81,6 +84,7 @@ export function PagarParcelaModal({
         data: form.data,
         formaPagamento: form.formaPagamento,
         comprovante: form.comprovante || undefined,
+        ...comConta(conta),
       }),
     onSuccess: () => {
       for (const k of [
@@ -138,6 +142,7 @@ export function PagarParcelaModal({
               ))}
             </Select>
           </div>
+          <ContaBancariaSelect value={conta} onChange={setConta} />
           <ComprovanteInput
             value={form.comprovante}
             onChange={(comprovante) => setForm((f) => ({ ...f, comprovante }))}

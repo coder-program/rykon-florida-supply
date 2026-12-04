@@ -6,6 +6,8 @@ import { cn, diaISO, formatDate, hojeISO } from '../lib/utils'
 import { PageHeader } from '../components/ui/PageHeader'
 import { TableScroll } from '../components/ui/TableScroll'
 import { Input } from '../components/ui/Input'
+import { useAuth } from '../contexts/useAuth'
+import { soConsultaContatos } from '../lib/permissoes'
 
 type ClienteMes = {
   id: string
@@ -54,6 +56,8 @@ type Filtro = 'todos' | 'contatados' | 'sem-contato-mes' | 7 | 15 | 30
 // Gestão de contato com clientes: calendário do mês por cliente, marcando ligação/WhatsApp
 export function ContatosPage() {
   const qc = useQueryClient()
+  const { usuario } = useAuth()
+  const somenteConsulta = soConsultaContatos(usuario?.papel)
   const hoje = hojeISO()
   const [mes, setMes] = useState(hoje.slice(0, 7))
   const [tipo, setTipo] = useState<'LIGACAO' | 'WHATSAPP'>('WHATSAPP')
@@ -158,7 +162,7 @@ export function ContatosPage() {
     )
 
   function clicarDia(clienteId: string, dia: string, doDia: ContatoMes[]) {
-    if (dia > hoje || marcar.isPending || desmarcar.isPending) return
+    if (somenteConsulta || dia > hoje || marcar.isPending || desmarcar.isPending) return
     if (doDia.length === 0) return marcar.mutate({ clienteId, dia })
     if (window.confirm(`Remover o contato de ${formatDate(`${dia}T12:00:00`)}?`)) {
       desmarcar.mutate(doDia[doDia.length - 1].id)
@@ -174,7 +178,11 @@ export function ContatosPage() {
     <div>
       <PageHeader
         title="Contato com clientes"
-        subtitle="Marque os dias em que houve ligação ou WhatsApp com cada cliente"
+        subtitle={
+          somenteConsulta
+            ? 'Consulta dos dias em que houve ligação ou WhatsApp com cada cliente'
+            : 'Marque os dias em que houve ligação ou WhatsApp com cada cliente'
+        }
         actions={
           <div className="flex items-center gap-1">
             <button
@@ -227,22 +235,24 @@ export function ContatosPage() {
               onChange={(e) => setBusca(e.target.value)}
             />
           </div>
-          <div className="flex items-center gap-2 text-sm">
-            <span className="text-gray-600">Marcar como:</span>
-            {(['WHATSAPP', 'LIGACAO'] as const).map((t) => (
-              <button
-                key={t}
-                type="button"
-                onClick={() => setTipo(t)}
-                className={cn(
-                  'rounded-lg border px-3 py-1.5',
-                  tipo === t ? COR_SIGLA[t] : 'border-gray-300 bg-white text-gray-700',
-                )}
-              >
-                {t === 'WHATSAPP' ? 'WhatsApp (W)' : 'Ligação (L)'}
-              </button>
-            ))}
-          </div>
+          {!somenteConsulta && (
+            <div className="flex items-center gap-2 text-sm">
+              <span className="text-gray-600">Marcar como:</span>
+              {(['WHATSAPP', 'LIGACAO'] as const).map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => setTipo(t)}
+                  className={cn(
+                    'rounded-lg border px-3 py-1.5',
+                    tipo === t ? COR_SIGLA[t] : 'border-gray-300 bg-white text-gray-700',
+                  )}
+                >
+                  {t === 'WHATSAPP' ? 'WhatsApp (W)' : 'Ligação (L)'}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
         {erro && (
           <p className="text-sm text-red-600">{Array.isArray(erro) ? erro.join(' ') : erro}</p>
@@ -288,13 +298,15 @@ export function ContatosPage() {
                         <td key={dia} className="border-l border-gray-100 p-0 text-center">
                           <button
                             type="button"
-                            disabled={futuro}
+                            disabled={futuro || somenteConsulta}
                             title={`${cliente.razaoSocialOuNome} · ${formatDate(`${dia}T12:00:00`)}`}
                             aria-label={`${cliente.razaoSocialOuNome} dia ${Number(dia.slice(8))}`}
                             onClick={() => clicarDia(cliente.id, dia, doDiaLista)}
                             className={cn(
                               'h-7 w-7 font-bold',
-                              futuro ? 'cursor-default bg-gray-50' : 'hover:bg-gray-100',
+                              futuro
+                                ? 'cursor-default bg-gray-50'
+                                : !somenteConsulta && 'hover:bg-gray-100',
                               doDiaLista.length > 0 &&
                                 (COR_SIGLA[doDiaLista[0].tipo] ?? 'bg-gray-500 text-white'),
                             )}

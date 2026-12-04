@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { api } from '../lib/api'
 import { apiFalsa } from '../test/api-falsa'
-import { logar, renderTela } from '../test/render'
+import { logar, renderTela, USUARIO } from '../test/render'
 import { ContatosPage, diasSemContato, faixaSemContato } from './ContatosPage'
 
 const MES = {
@@ -48,7 +48,18 @@ describe('Contato com clientes', () => {
     expect([null, 30, 29, 15, 14, 7, 6].map(faixaSemContato)).toEqual([30, 30, 15, 15, 7, 7, 0])
   })
 
+  it('administrador e financeiro só consultam', async () => {
+    renderTela(<ContatosPage />)
+    expect(await screen.findByText('Mercado A')).toBeTruthy()
+    expect(screen.queryByText('Marcar como:')).toBeNull()
+    const marcado = screen.getByRole('button', { name: 'Mercado A dia 5' }) as HTMLButtonElement
+    expect(marcado.disabled).toBe(true)
+    fireEvent.click(marcado)
+    expect(fake.feitas('DELETE', '/clientes/contatos/k1')).toHaveLength(0)
+  })
+
   it('indicadores, filtro, marcar e desmarcar dia', async () => {
+    logar({ ...USUARIO, papel: 'SUPERVISOR' })
     renderTela(<ContatosPage />)
     expect(await screen.findByText('Mercado A')).toBeTruthy()
     expect(screen.getByText('05/12 · 5d')).toBeTruthy()

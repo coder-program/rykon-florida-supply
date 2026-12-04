@@ -268,7 +268,15 @@ describe('PedidosService', () => {
 
     prisma.logAuditoria.findMany.mockResolvedValue([
       {
+        id: 'a1',
+        acao: 'APROVAR_PEDIDO',
+        data: 'ap',
+        usuario: { nome: 'Cesar' },
+        detalhes: { autorizouPrecoAbaixoDoSugerido: true },
+      },
+      {
         id: 'd1',
+        acao: 'REGISTRAR_DEVOLUCAO',
         data: 'd',
         usuario: { nome: 'Zé' },
         detalhes: {
@@ -283,8 +291,14 @@ describe('PedidosService', () => {
           fotos: ['f'],
         },
       },
-      { id: 'd2', data: 'd', usuario: null, detalhes: { status: 'X', quantidadeCaixas: '1' } },
-      { id: 'd3', data: 'd', detalhes: null },
+      {
+        id: 'd2',
+        acao: 'REGISTRAR_DEVOLUCAO',
+        data: 'd',
+        usuario: null,
+        detalhes: { status: 'X', quantidadeCaixas: '1' },
+      },
+      { id: 'd3', acao: 'REGISTRAR_DEVOLUCAO', data: 'd', detalhes: null },
     ]);
     const p: any = await service.findOne('p', 'v', 'VENDEDOR');
     expect(p.devolucoes[0]).toMatchObject({
@@ -295,6 +309,8 @@ describe('PedidosService', () => {
       registradoPor: 'Zé',
     });
     expect(p.devolucoes[0].itens).toHaveLength(1);
+    expect(p.devolucoes).toHaveLength(3);
+    expect(p.autorizacaoPreco).toEqual({ por: 'Cesar', em: 'ap' });
     expect(p.devolucoes[1]).toMatchObject({
       status: 'PENDENTE',
       etiquetaToken: null,
@@ -611,7 +627,7 @@ describe('PedidosService', () => {
       prisma.etiqueta.findUnique.mockResolvedValue({ id: 'e' });
       prisma.pedido.findUnique.mockResolvedValue(pedido({ aguardandoAutorizacaoPreco: true }));
       await expect(service.aprovar('p', 'u', 'VENDEDOR' as any)).rejects.toThrow(
-        'só o administrador pode autorizar',
+        'só o administrador, o financeiro ou o supervisor pode autorizar',
       );
       await service.aprovar('p', 'u', 'SUPERVISOR' as any);
       expect(prisma.pedido.update.mock.calls[0][0].data.aguardandoAutorizacaoPreco).toBe(false);

@@ -129,6 +129,11 @@ export class RegistrarReembolsoDto {
   @IsIn(FORMAS_PAGAMENTO_ATIVAS, { message: MENSAGEM_FORMA_INVALIDA })
   formaPagamento?: string;
 
+  // Conta bancária de onde saiu o reembolso em dinheiro
+  @IsOptional()
+  @IsString()
+  contaBancariaId?: string;
+
   // Perda: as caixas devolvidas não voltam ao estoque
   @IsInt()
   @Min(1)

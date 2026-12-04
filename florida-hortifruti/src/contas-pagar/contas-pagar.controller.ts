@@ -24,6 +24,12 @@ import {
   NomeCadastroDto,
   PagarParcelaDto,
 } from './dto/despesa.dto';
+import {
+  ConciliarDto,
+  ContaBancariaDto,
+  MotivoEstornoDto,
+  TransferenciaDto,
+} from './dto/conta-bancaria.dto';
 
 // Contas a pagar, gastos, fluxo de caixa e resumo do Financeiro: só administrador e
 // administrativo/financeiro (o supervisor continua só com Contas a Receber)
@@ -122,12 +128,64 @@ export class ContasPagarController {
   }
 
   @Get('fluxo-caixa')
-  fluxoCaixa(@Query('inicio') inicio?: string, @Query('fim') fim?: string) {
-    return this.service.fluxoCaixa({ inicio, fim });
+  fluxoCaixa(
+    @Query('inicio') inicio?: string,
+    @Query('fim') fim?: string,
+    @Query('contaBancariaId') contaBancariaId?: string,
+  ) {
+    return this.service.fluxoCaixa({ inicio, fim, contaBancariaId });
   }
 
   @Get('resumo-financeiro')
   resumo(@Query('inicio') inicio?: string, @Query('fim') fim?: string) {
     return this.service.resumo({ inicio, fim });
+  }
+
+  // ---------- Contas bancárias ----------
+
+  @Get('contas-bancarias')
+  saldosContas() {
+    return this.service.saldosContas();
+  }
+
+  // Só a lista para escolher a conta: o supervisor também registra recebimentos
+  @Get('contas-bancarias/ativas')
+  @Roles(PapelUsuario.ADMINISTRADOR, PapelUsuario.ADMINISTRATIVO, PapelUsuario.SUPERVISOR)
+  contasAtivas() {
+    return this.service.contasAtivas();
+  }
+
+  @Post('contas-bancarias')
+  criarConta(@Body() dto: ContaBancariaDto, @Request() req: any) {
+    return this.service.salvarConta(dto, req.user.id);
+  }
+
+  @Put('contas-bancarias/:id')
+  editarConta(@Param('id') id: string, @Body() dto: ContaBancariaDto, @Request() req: any) {
+    return this.service.salvarConta(dto, req.user.id, id);
+  }
+
+  @Get('transferencias')
+  transferencias() {
+    return this.service.transferencias();
+  }
+
+  @Post('transferencias')
+  transferir(@Body() dto: TransferenciaDto, @Request() req: any) {
+    return this.service.transferir(dto, req.user.id);
+  }
+
+  @Post('transferencias/:id/estornar')
+  estornarTransferencia(
+    @Param('id') id: string,
+    @Body() dto: MotivoEstornoDto,
+    @Request() req: any,
+  ) {
+    return this.service.estornarTransferencia(id, dto.motivo, req.user.id);
+  }
+
+  @Post('conciliacao')
+  conciliar(@Body() dto: ConciliarDto, @Request() req: any) {
+    return this.service.conciliar(dto.fonte, dto.registroId, dto.conciliado, req.user.id);
   }
 }

@@ -88,11 +88,16 @@ describe('Financeiro', () => {
     expect(doc.salvos[0]).toMatch(/\.pdf$/)
     expect(doc.tabela.mock.calls[0][1].body[2][5]).toBe('Vencido (pago parcialmente)')
 
-    const confirmar = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValue(true)
+    // Estorno pede o motivo; em branco não estorna
+    const confirmar = vi
+      .spyOn(window, 'prompt')
+      .mockReturnValueOnce('  ')
+      .mockReturnValue(' pago errado ')
     fireEvent.click(screen.getAllByRole('button', { name: 'Reabrir' })[0])
     expect(fake.feitas('POST', '/financeiro/reabrir/p2')).toHaveLength(0)
     fireEvent.click(screen.getAllByRole('button', { name: 'Reabrir' })[1])
     await waitFor(() => expect(fake.feitas('POST', '/financeiro/reabrir/p2')).toHaveLength(1))
+    expect(fake.feitas('POST', '/financeiro/reabrir/p2')[0].data).toEqual({ motivo: 'pago errado' })
     fireEvent.click(screen.getAllByRole('button', { name: 'Reabrir' })[0])
     await waitFor(() => expect(fake.feitas('POST', '/financeiro/reabrir/p2')).toHaveLength(2))
     expect(confirmar).toHaveBeenCalledTimes(3)

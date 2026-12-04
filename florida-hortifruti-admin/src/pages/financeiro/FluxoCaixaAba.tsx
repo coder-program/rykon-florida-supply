@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   ArrowDown,
   ArrowLeftRight,
@@ -17,6 +17,7 @@ import { Button } from '../../components/ui/Button'
 import { Select } from '../../components/ui/Input'
 import { Paginacao } from '../../components/ui/Paginacao'
 import { TableScroll } from '../../components/ui/TableScroll'
+import { useContasAtivas } from '../../components/ContaBancariaSelect'
 import {
   BarrasEntradasSaidas,
   exportarExcel,
@@ -28,6 +29,7 @@ import {
 
 type Movimento = {
   id: string
+  fonte: string
   data: string
   tipo: 'ENTRADA' | 'SAIDA'
   origem: string
@@ -36,8 +38,12 @@ type Movimento = {
   valor: number
   formaPagamento: string | null
   saldo: number
+  // Antes da data do saldo de abertura: aparece, mas não soma de novo
+  foraDoSaldo: boolean
+  conciliado: boolean
 }
 type Resposta = {
+  conta: { id: string; nome: string } | null
   saldoInicial: number
   entradas: number
   saidas: number
@@ -53,12 +59,34 @@ type Resposta = {
 // recebimentos dos pedidos, contas pagas, comissões, compras de estoque, aportes e reembolsos
 export function FluxoCaixaAba() {
   const [periodo, setPeriodo] = usePeriodo()
+  const qc = useQueryClient()
   const [tipo, setTipo] = useState('')
+  const [conta, setConta] = useState('')
+  const [conciliacao, setConciliacao] = useState('')
+  const { data: contas = [] } = useContasAtivas()
   const { data, isLoading } = useQuery<Resposta>({
-    queryKey: ['financeiro-fluxo', periodo],
-    queryFn: () => api.get('/financeiro/fluxo-caixa', { params: periodo }).then((r) => r.data),
+    queryKey: ['financeiro-fluxo', periodo, conta],
+    queryFn: () =>
+      api
+        .get('/financeiro/fluxo-caixa', {
+          params: { ...periodo, contaBancariaId: conta || undefined },
+        })
+        .then((r) => r.data),
   })
-  const movimentos = (data?.movimentos ?? []).filter((m) => !tipo || m.tipo === tipo)
+  // Conciliação bancária manual: marca o movimento como conferido no extrato
+  const conciliar = useMutation({
+    mutationFn: (m: Movimento) =>
+      api.post('/financeiro/conciliacao', {
+        fonte: m.fonte,
+        registroId: m.id,
+        conciliado: !m.conciliado,
+      }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['financeiro-fluxo'] }),
+  })
+  const movimentos = (data?.movimentos ?? [])
+    .filter((m) => !tipo || m.tipo === tipo)
+    .filter((m) => !conciliacao || m.conciliado === (conciliacao === 'SIM'))
+  const pendentes = (data?.movimentos ?? []).filter((m) => !m.conciliado).length
   const pagina = usePaginado(movimentos)
 
   return (
@@ -71,6 +99,29 @@ export function FluxoCaixaAba() {
               <option value="">Todos</option>
               <option value="ENTRADA">Entradas</option>
               <option value="SAIDA">Saídas</option>
+            </Select>
+          </div>
+          {contas.length > 0 && (
+            <div className="w-44">
+              <Select label="Conta" value={conta} onChange={(e) => setConta(e.target.value)}>
+                <option value="">Todas (consolidado)</option>
+                {contas.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nome}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          )}
+          <div className="w-40">
+            <Select
+              label="Conciliação"
+              value={conciliacao}
+              onChange={(e) => setConciliacao(e.target.value)}
+            >
+              <option value="">Todos</option>
+              <option value="NAO">Não conciliados</option>
+              <option value="SIM">Conciliados</option>
             </Select>
           </div>
         </div>
@@ -88,6 +139,7 @@ export function FluxoCaixaAba() {
                 { header: 'Entrada', key: 'entrada', width: 14 },
                 { header: 'Saída', key: 'saida', width: 14 },
                 { header: 'Saldo', key: 'saldo', width: 14 },
+                { header: 'Conciliado', key: 'conciliado', width: 12 },
               ],
               [...movimentos].reverse().map((m) => ({
                 data: formatDate(m.data),
@@ -97,6 +149,7 @@ export function FluxoCaixaAba() {
                 entrada: m.tipo === 'ENTRADA' ? m.valor : '',
                 saida: m.tipo === 'SAIDA' ? m.valor : '',
                 saldo: m.saldo,
+                conciliado: m.conciliado ? 'Sim' : 'Não',
               })),
             )
           }
@@ -109,7 +162,11 @@ export function FluxoCaixaAba() {
         <KpiCard
           label="Saldo inicial"
           value={formatBRL(data?.saldoInicial ?? 0)}
-          sub="Movimentos registrados antes do período"
+          sub={
+            data?.conta
+              ? `Abertura da conta ${data.conta.nome} e movimentos anteriores`
+              : 'Saldos de abertura e movimentos antes do período'
+          }
           icon={Landmark}
           color="bg-gray-100 text-gray-600"
         />
@@ -162,24 +219,27 @@ export function FluxoCaixaAba() {
               <th className="px-4 py-3 text-right">Entrada (R$)</th>
               <th className="px-4 py-3 text-right">Saída (R$)</th>
               <th className="px-4 py-3 text-right">Saldo (R$)</th>
+              <th className="px-4 py-3 text-center" title={`${pendentes} não conciliado(s)`}>
+                Conciliado
+              </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
             {isLoading ? (
               <tr>
-                <td colSpan={7} className="px-4 py-6 text-center text-gray-400">
+                <td colSpan={8} className="px-4 py-6 text-center text-gray-400">
                   Carregando...
                 </td>
               </tr>
             ) : movimentos.length === 0 ? (
               <tr>
-                <td colSpan={7} className="px-4 py-6 text-center text-gray-400">
+                <td colSpan={8} className="px-4 py-6 text-center text-gray-400">
                   Nenhum movimento no período.
                 </td>
               </tr>
             ) : (
               pagina.itens.map((m) => (
-                <tr key={`${m.origem}-${m.id}`}>
+                <tr key={`${m.fonte}-${m.id}`} className={m.foraDoSaldo ? 'text-gray-400' : ''}>
                   <td className="px-4 py-3 whitespace-nowrap">{formatDate(m.data)}</td>
                   <td className="px-4 py-3">
                     <Badge
@@ -199,6 +259,11 @@ export function FluxoCaixaAba() {
                         {FORMA_PAGAMENTO_LABEL[m.formaPagamento] ?? m.formaPagamento}
                       </span>
                     )}
+                    {m.foraDoSaldo && (
+                      <span className="block text-xs text-amber-700">
+                        Antes do saldo de abertura: não soma no saldo
+                      </span>
+                    )}
                   </td>
                   <td className="px-4 py-3">{m.categoria}</td>
                   <td className="px-4 py-3 text-right font-medium text-green-700">
@@ -208,6 +273,16 @@ export function FluxoCaixaAba() {
                     {m.tipo === 'SAIDA' ? formatBRL(m.valor) : '–'}
                   </td>
                   <td className="px-4 py-3 text-right">{formatBRL(m.saldo)}</td>
+                  <td className="px-4 py-3 text-center">
+                    <input
+                      type="checkbox"
+                      aria-label={`Conciliado: ${m.descricao}`}
+                      checked={m.conciliado}
+                      disabled={conciliar.isPending}
+                      onChange={() => conciliar.mutate(m)}
+                      className="h-4 w-4 accent-green-600"
+                    />
+                  </td>
                 </tr>
               ))
             )}

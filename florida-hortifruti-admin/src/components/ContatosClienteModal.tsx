@@ -5,6 +5,8 @@ import { formatDate, hojeISO } from '../lib/utils'
 import { Modal } from './ui/Modal'
 import { Button } from './ui/Button'
 import { Input, Select } from './ui/Input'
+import { useAuth } from '../contexts/useAuth'
+import { soConsultaContatos } from '../lib/permissoes'
 
 export const TIPO_CONTATO_LABEL: Record<string, string> = {
   LIGACAO: 'Ligação',
@@ -33,6 +35,7 @@ export function ContatosClienteModal({
   onClose: () => void
 }) {
   const qc = useQueryClient()
+  const { usuario } = useAuth()
   const [form, setForm] = useState({ ...FORM_VAZIO, data: hojeISO() })
 
   const { data: contatos = [], isLoading } = useQuery<Contato[]>({
@@ -65,54 +68,56 @@ export function ContatosClienteModal({
       title={`Contatos — ${cliente?.razaoSocialOuNome ?? ''}`}
       size="lg"
     >
-      <form
-        onSubmit={(e) => {
-          e.preventDefault()
-          registrar.mutate()
-        }}
-        className="space-y-3 rounded-lg border border-gray-200 p-3"
-      >
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <Select
-            label="Tipo"
-            value={form.tipo}
-            onChange={(e) => setForm((f) => ({ ...f, tipo: e.target.value }))}
-          >
-            {Object.entries(TIPO_CONTATO_LABEL).map(([valor, label]) => (
-              <option key={valor} value={valor}>
-                {label}
-              </option>
-            ))}
-          </Select>
+      {!soConsultaContatos(usuario?.papel) && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            registrar.mutate()
+          }}
+          className="space-y-3 rounded-lg border border-gray-200 p-3"
+        >
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <Select
+              label="Tipo"
+              value={form.tipo}
+              onChange={(e) => setForm((f) => ({ ...f, tipo: e.target.value }))}
+            >
+              {Object.entries(TIPO_CONTATO_LABEL).map(([valor, label]) => (
+                <option key={valor} value={valor}>
+                  {label}
+                </option>
+              ))}
+            </Select>
+            <Input
+              label="Data"
+              type="date"
+              max={hojeISO()}
+              value={form.data}
+              onChange={(e) => setForm((f) => ({ ...f, data: e.target.value }))}
+            />
+            <Input
+              label="Próximo contato"
+              type="date"
+              value={form.proximoContato}
+              onChange={(e) => setForm((f) => ({ ...f, proximoContato: e.target.value }))}
+            />
+          </div>
           <Input
-            label="Data"
-            type="date"
-            max={hojeISO()}
-            value={form.data}
-            onChange={(e) => setForm((f) => ({ ...f, data: e.target.value }))}
+            label="O que foi conversado *"
+            required
+            value={form.resumo}
+            onChange={(e) => setForm((f) => ({ ...f, resumo: e.target.value }))}
           />
-          <Input
-            label="Próximo contato"
-            type="date"
-            value={form.proximoContato}
-            onChange={(e) => setForm((f) => ({ ...f, proximoContato: e.target.value }))}
-          />
-        </div>
-        <Input
-          label="O que foi conversado *"
-          required
-          value={form.resumo}
-          onChange={(e) => setForm((f) => ({ ...f, resumo: e.target.value }))}
-        />
-        {erro && (
-          <p className="text-sm text-red-600">{Array.isArray(erro) ? erro.join(' ') : erro}</p>
-        )}
-        <div className="flex justify-end">
-          <Button type="submit" disabled={registrar.isPending}>
-            {registrar.isPending ? 'Salvando...' : 'Registrar contato'}
-          </Button>
-        </div>
-      </form>
+          {erro && (
+            <p className="text-sm text-red-600">{Array.isArray(erro) ? erro.join(' ') : erro}</p>
+          )}
+          <div className="flex justify-end">
+            <Button type="submit" disabled={registrar.isPending}>
+              {registrar.isPending ? 'Salvando...' : 'Registrar contato'}
+            </Button>
+          </div>
+        </form>
+      )}
 
       <div className="mt-4 space-y-2">
         {isLoading && <p className="text-sm text-gray-400">Carregando...</p>}

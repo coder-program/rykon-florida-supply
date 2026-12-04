@@ -22,6 +22,7 @@ const usuarioSelect = {
   enderecoPrincipalId: true,
   papel: true,
   tambemMotorista: true,
+  representante: true,
   ativo: true,
   criadoEm: true,
 } satisfies Prisma.UsuarioSelect;

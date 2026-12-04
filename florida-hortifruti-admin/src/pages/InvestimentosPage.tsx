@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Plus, Pencil, Trash2, Undo2, Search } from 'lucide-react'
 import { api } from '../lib/api'
+import { ContaBancariaSelect, comConta } from '../components/ContaBancariaSelect'
 import { formatBRL, formatDate, hojeISO } from '../lib/utils'
 import { PageHeader } from '../components/ui/PageHeader'
 import { TableScroll } from '../components/ui/TableScroll'
@@ -58,6 +59,9 @@ export function InvestimentosPage() {
   const [modal, setModal] = useState(false)
   const [editando, setEditando] = useState<Investimento | null>(null)
   const [form, setForm] = useState(FORM_VAZIO)
+  // Conta onde o aporte entrou / de onde saiu a devolução (sem escolher, fica como está)
+  const [contaAporte, setContaAporte] = useState('')
+  const [contaDevolucao, setContaDevolucao] = useState('')
   const [devolvendo, setDevolvendo] = useState<Investimento | null>(null)
   const [formDevolucao, setFormDevolucao] = useState({
     valor: 0 as number | '',
@@ -101,7 +105,7 @@ export function InvestimentosPage() {
 
   const salvar = useMutation({
     mutationFn: () => {
-      const corpo = { ...form, valor: Number(form.valor || 0) }
+      const corpo = { ...form, valor: Number(form.valor || 0), ...comConta(contaAporte) }
       return editando
         ? api.put(`/investimentos/${editando.id}`, corpo)
         : api.post('/investimentos', corpo)
@@ -123,6 +127,7 @@ export function InvestimentosPage() {
         .post(`/investimentos/${devolvendo!.id}/devolucoes`, {
           ...formDevolucao,
           valor: Number(formDevolucao.valor || 0),
+          ...comConta(contaDevolucao),
         })
         .then((r) => r.data as Investimento),
     onSuccess: (atualizado) => {
@@ -145,6 +150,7 @@ export function InvestimentosPage() {
 
   function abrirNovo() {
     setForm({ ...FORM_VAZIO, data: hojeISO() })
+    setContaAporte('')
     setEditando(null)
     salvar.reset()
     setModal(true)
@@ -152,6 +158,7 @@ export function InvestimentosPage() {
 
   function abrirEditar(inv: Investimento) {
     setForm({ nome: inv.nome, data: paraInputData(inv.data), valor: inv.valor, motivo: inv.motivo })
+    setContaAporte('')
     setEditando(inv)
     salvar.reset()
     setModal(true)
@@ -389,6 +396,11 @@ export function InvestimentosPage() {
             placeholder="Ex.: compra de câmara fria"
             required
           />
+          <ContaBancariaSelect
+            label="Conta em que o aporte entrou"
+            value={contaAporte}
+            onChange={setContaAporte}
+          />
           {salvar.isError && (
             <p className="text-xs text-red-600">
               {mensagemErro(salvar.error, 'Não foi possível salvar o aporte.')}
@@ -495,6 +507,11 @@ export function InvestimentosPage() {
                   label="Observação"
                   value={formDevolucao.observacao}
                   onChange={(e) => setFormDevolucao((f) => ({ ...f, observacao: e.target.value }))}
+                />
+                <ContaBancariaSelect
+                  label="Conta de onde saiu a devolução"
+                  value={contaDevolucao}
+                  onChange={setContaDevolucao}
                 />
                 {Number(formDevolucao.valor) > devolvendo.valorRestante + 0.001 && (
                   <p className="text-xs text-red-600">O valor passa do que falta devolver.</p>

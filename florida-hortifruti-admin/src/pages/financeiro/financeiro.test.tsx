@@ -3,6 +3,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import { api } from '../../lib/api'
 import { apiFalsa, ErroApi } from '../../test/api-falsa'
 import { logar, renderTela } from '../../test/render'
+import { janela } from '../../test/campos'
 import { DespesaModal } from './DespesaModal'
 import { DespesaDetalheModal } from './DespesaDetalheModal'
 import { CadastrosModal } from './CadastrosModal'
@@ -10,6 +11,7 @@ import { ContasPagarAba } from './ContasPagarAba'
 import { GastosAba } from './GastosAba'
 import { FluxoCaixaAba } from './FluxoCaixaAba'
 import { ResumoAba } from './ResumoAba'
+import { ContasBancariasAba, lerValor } from './ContasBancariasAba'
 
 vi.mock('exceljs', () => ({
   default: {
@@ -370,6 +372,30 @@ describe('Abas do financeiro', () => {
     expect(screen.getByText('CEAGESP')).toBeTruthy()
     expect(screen.getByText(/compra\(s\) de estoque ainda sem pagamento/)).toBeTruthy()
 
+    // Compra de estoque paga daqui mesmo, com a conta bancária (o Estoque fica igual)
+    fake
+      .quando('GET /financeiro/contas-bancarias/ativas', [
+        { id: 'cora', nome: 'Conta principal', banco: 'Cora' },
+        { id: 'cx', nome: 'Caixa', banco: null },
+      ])
+      .quando('PATCH /estoque/compras/:id/pagamento', {})
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar pagamento' }))
+    await screen.findByText('Pagamento da compra de estoque', { selector: 'h2' })
+    let modal = janela('Pagamento da compra de estoque')
+    expect(await within(modal).findByText('Conta principal (Cora)')).toBeTruthy()
+    digitar(campo('Conta bancária', modal), 'cora')
+    fireEvent.click(within(modal).getByRole('button', { name: 'Cancelar' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar pagamento' }))
+    modal = janela('Pagamento da compra de estoque')
+    digitar(campo('Conta bancária', modal), 'cora')
+    fireEvent.click(within(modal).getByRole('button', { name: 'Confirmar pagamento' }))
+    await waitFor(() =>
+      expect(fake.feitas('PATCH', '/estoque/compras/e1/pagamento')[0]?.data).toMatchObject({
+        pago: true,
+        contaBancariaId: 'cora',
+      }),
+    )
+
     digitar(campo('Status'), 'PAGA')
     await waitFor(() =>
       expect(fake.feitas('GET', '/financeiro/contas-a-pagar').at(-1)?.params).toMatchObject({
@@ -440,7 +466,13 @@ describe('Abas do financeiro', () => {
   })
 
   it('fluxo de caixa: movimentos com saldo, filtro por tipo e exportação', async () => {
+    fake
+      .quando('GET /financeiro/contas-bancarias/ativas', [
+        { id: 'cora', nome: 'Cora', banco: 'Cora' },
+      ])
+      .quando('POST /financeiro/conciliacao', {})
     fake.quando('GET /financeiro/fluxo-caixa', {
+      conta: { id: 'cora', nome: 'Cora' },
       saldoInicial: 0,
       entradas: 1000,
       saidas: 200,
@@ -452,6 +484,9 @@ describe('Abas do financeiro', () => {
       movimentos: [
         {
           id: 'm2',
+          fonte: 'PARCELA',
+          conciliado: true,
+          foraDoSaldo: false,
           data: '2026-12-01T16:00:00Z',
           tipo: 'SAIDA',
           origem: 'Contas e gastos',
@@ -463,6 +498,9 @@ describe('Abas do financeiro', () => {
         },
         {
           id: 'm1',
+          fonte: 'PAGAMENTO_PEDIDO',
+          conciliado: false,
+          foraDoSaldo: true,
           data: '2026-12-01T15:00:00Z',
           tipo: 'ENTRADA',
           origem: 'Recebimentos de pedidos',
@@ -477,6 +515,33 @@ describe('Abas do financeiro', () => {
     renderTela(<FluxoCaixaAba />)
     expect(await screen.findByText('Recebimento pedido #000007')).toBeTruthy()
     expect(screen.getByText('01/12')).toBeTruthy()
+    expect(screen.getByText(/Antes do saldo de abertura/)).toBeTruthy()
+    expect(screen.getByText(/Abertura da conta Cora/)).toBeTruthy()
+
+    // Conciliação: marca o movimento e filtra os pendentes
+    fireEvent.click(
+      screen.getByRole('checkbox', { name: 'Conciliado: Recebimento pedido #000007' }),
+    )
+    await waitFor(() =>
+      expect(fake.feitas('POST', '/financeiro/conciliacao')[0]?.data).toEqual({
+        fonte: 'PAGAMENTO_PEDIDO',
+        registroId: 'm1',
+        conciliado: true,
+      }),
+    )
+    digitar(campo('Conciliação'), 'SIM')
+    expect(screen.queryByText('Recebimento pedido #000007')).toBeNull()
+    digitar(campo('Conciliação'), 'NAO')
+    expect(screen.queryByText('Aluguel do galpão')).toBeNull()
+    digitar(campo('Conciliação'), '')
+    // Fluxo de uma conta só
+    await waitFor(() => expect(campo('Conta')).toBeTruthy())
+    digitar(campo('Conta'), 'cora')
+    await waitFor(() =>
+      expect(fake.feitas('GET', '/financeiro/fluxo-caixa').at(-1)?.params).toMatchObject({
+        contaBancariaId: 'cora',
+      }),
+    )
 
     digitar(campo('Tipo'), 'SAIDA')
     expect(screen.queryByText('Recebimento pedido #000007')).toBeNull()
@@ -508,12 +573,15 @@ describe('Abas do financeiro', () => {
       saldo: -6211.3,
       resultado: {
         recebimentos: 78650,
-        outrasEntradas: 0,
+        outrasEntradas: 5000,
         contasEGastos: 25175.69,
         comprasEstoque: 50000,
         comissoes: 9685.61,
+        operacional: -6211.3,
         outrasSaidas: 0,
       },
+      saldoAtual: 12000,
+      projecao30dias: { receber: 8000, pagar: 3000, saldo: 17000 },
       meses: [{ mes: '2026-12', entradas: 78650, saidas: 84861.3, saldo: -6211.3 }],
       proximosVencimentos: [parcela()],
     })
@@ -521,8 +589,11 @@ describe('Abas do financeiro', () => {
     expect(await screen.findByText('R$ 45.280,00')).toBeTruthy()
     expect(screen.getByText('Dez/26')).toBeTruthy()
     expect(screen.getAllByText('-R$ 6.211,30').length).toBeGreaterThan(0)
-    // Linha com valor zero (outras entradas) não aparece
-    expect(screen.queryByText('Outras entradas (aportes)')).toBeNull()
+    // Aporte fica fora do resultado operacional; linha com valor zero não aparece
+    expect(screen.getByText('Aportes de sócios')).toBeTruthy()
+    expect(screen.queryByText('Reembolsos e devoluções de aporte')).toBeNull()
+    expect(screen.getByText('R$ 17.000,00')).toBeTruthy()
+    expect(screen.getByText(/R\$\s8\.000,00 a receber/)).toBeTruthy()
     expect(screen.getByText('Aluguel do galpão')).toBeTruthy()
     expect(screen.getByText('A vencer (30 dias)')).toBeTruthy()
   })
@@ -547,13 +618,157 @@ describe('Abas do financeiro', () => {
         contasEGastos: 0,
         comprasEstoque: 0,
         comissoes: 0,
+        operacional: 0,
         outrasSaidas: 0,
       },
+      saldoAtual: 0,
+      projecao30dias: { receber: 0, pagar: 0, saldo: 0 },
       meses: [],
       proximosVencimentos: [],
     })
     renderTela(<ResumoAba />)
     expect(await screen.findByText('Nenhuma conta a vencer.')).toBeTruthy()
     expect(screen.getByText('Sem movimentos no período.')).toBeTruthy()
+  })
+
+  it('contas bancárias: saldos, nova conta, edição, transferência e estorno', async () => {
+    const prompt = vi.spyOn(window, 'prompt').mockReturnValueOnce('').mockReturnValue(' errada ')
+    fake
+      .quando('GET /financeiro/contas-bancarias', {
+        contas: [
+          {
+            id: 'cora',
+            nome: 'Cora',
+            banco: 'Cora',
+            ativo: true,
+            saldoInicial: 1000,
+            dataSaldoInicial: '2026-12-01',
+            saldo: 1500,
+          },
+          {
+            id: 'cx',
+            nome: 'Caixa',
+            banco: null,
+            ativo: false,
+            saldoInicial: 0,
+            dataSaldoInicial: '2026-12-01',
+            saldo: 0,
+          },
+        ],
+        semConta: 70,
+        consolidado: 1570,
+      })
+      .quando('GET /financeiro/transferencias', [
+        {
+          id: 't1',
+          data: '2026-12-02T15:00:00Z',
+          valor: 300,
+          descricao: null,
+          origem: { nome: 'Cora' },
+          destino: { nome: 'Caixa' },
+          estornadoEm: null,
+          motivoEstorno: null,
+        },
+        {
+          id: 't2',
+          data: '2026-12-01T15:00:00Z',
+          valor: 50,
+          descricao: 'x',
+          origem: { nome: 'Cora' },
+          destino: { nome: 'Caixa' },
+          estornadoEm: '2026-12-02T15:00:00Z',
+          motivoEstorno: 'duplicada',
+        },
+      ])
+      .quando('POST /financeiro/contas-bancarias', {})
+      .quando('PUT /financeiro/contas-bancarias/:id', {})
+      .quando('POST /financeiro/transferencias', new ErroApi(400, 'Escolha contas diferentes'))
+      .quando('POST /financeiro/transferencias/:id/estornar', {})
+    renderTela(<ContasBancariasAba />)
+    expect(await screen.findByText('R$ 1.570,00')).toBeTruthy()
+    expect(screen.getByText('Caixa (inativa)')).toBeTruthy()
+    expect(screen.getByText('Lançamentos sem conta')).toBeTruthy()
+    expect(await screen.findByText('Estornada: duplicada')).toBeTruthy()
+    // Só uma conta ativa: sem transferência
+    expect(
+      (screen.getByRole('button', { name: /Transferência/ }) as HTMLButtonElement).disabled,
+    ).toBe(true)
+
+    // Estorno pede o motivo
+    fireEvent.click(screen.getByRole('button', { name: 'Estornar' }))
+    expect(fake.feitas('POST', '/financeiro/transferencias/t1/estornar')).toHaveLength(0)
+    fireEvent.click(screen.getByRole('button', { name: 'Estornar' }))
+    await waitFor(() =>
+      expect(fake.feitas('POST', '/financeiro/transferencias/t1/estornar')[0]?.data).toEqual({
+        motivo: 'errada',
+      }),
+    )
+    expect(prompt).toHaveBeenCalledTimes(2)
+
+    // Nova conta com saldo negativo (cheque especial)
+    fireEvent.click(screen.getByRole('button', { name: /Nova conta/ }))
+    let modal = janela('Nova conta bancária')
+    digitar(campo('Nome *', modal), 'Sicoob')
+    digitar(campo('Saldo de abertura (R$) *', modal), '-1.234,50')
+    digitar(campo('Data de referência *', modal), '2026-11-30')
+    fireEvent.submit(modal.querySelector('form')!)
+    await waitFor(() =>
+      expect(fake.feitas('POST', '/financeiro/contas-bancarias')[0]?.data).toEqual({
+        nome: 'Sicoob',
+        banco: null,
+        saldoInicial: -1234.5,
+        dataSaldoInicial: '2026-11-30',
+      }),
+    )
+
+    // Editar: vem preenchida e pode desativar
+    fireEvent.click(screen.getAllByRole('button', { name: 'Editar' })[0])
+    modal = janela('Editar conta bancária')
+    expect(campo('Nome *', modal).value).toBe('Cora')
+    fireEvent.click(within(modal).getByRole('checkbox'))
+    fireEvent.submit(modal.querySelector('form')!)
+    await waitFor(() =>
+      expect(fake.feitas('PUT', '/financeiro/contas-bancarias/cora')[0]?.data).toMatchObject({
+        ativo: false,
+        saldoInicial: 1000,
+      }),
+    )
+    expect(lerValor('1000.5')).toBe(1000.5)
+  })
+
+  it('transferência entre contas: erro da API aparece e cancelar fecha', async () => {
+    const conta = (id: string, nome: string) => ({
+      id,
+      nome,
+      banco: null,
+      ativo: true,
+      saldoInicial: 0,
+      dataSaldoInicial: '2026-12-01',
+      saldo: 0,
+    })
+    fake
+      .quando('GET /financeiro/contas-bancarias', {
+        contas: [conta('a', 'Cora'), conta('b', 'Sicoob')],
+        semConta: 0,
+        consolidado: 0,
+      })
+      .quando('GET /financeiro/transferencias', [])
+      .quando('POST /financeiro/transferencias', new ErroApi(400, 'Saldo insuficiente'))
+    renderTela(<ContasBancariasAba />)
+    await screen.findByText('Sicoob', { selector: 'td' })
+    fireEvent.click(screen.getByRole('button', { name: /Transferência/ }))
+    const modal = janela('Transferência entre contas')
+    digitar(campo('De *', modal), 'a')
+    digitar(campo('Para *', modal), 'b')
+    digitar(campo('Descrição', modal), 'reforço')
+    fireEvent.submit(modal.querySelector('form')!)
+    expect(await within(modal).findByText('Saldo insuficiente')).toBeTruthy()
+    expect(fake.feitas('POST', '/financeiro/transferencias')[0].data).toMatchObject({
+      origemId: 'a',
+      destinoId: 'b',
+      descricao: 'reforço',
+    })
+    fireEvent.click(within(modal).getByRole('button', { name: 'Cancelar' }))
+    expect(screen.queryByText('Transferência entre contas', { selector: 'h2' })).toBeNull()
   })
 })

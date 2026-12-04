@@ -88,6 +88,16 @@ export class PagamentoCompraDto {
   @IsOptional()
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
   dataPagamento?: string;
+
+  // Conta bancária de onde saiu o pagamento
+  @IsOptional()
+  @IsString()
+  contaBancariaId?: string;
+
+  // Estorno (pago = false): motivo que fica no histórico
+  @IsOptional()
+  @IsString()
+  motivo?: string;
 }
 
 export class AtualizarCompraDto {

@@ -528,7 +528,7 @@ export function NovoPedidoModal({ open, onClose }: { open: boolean; onClose: () 
           <ComissaoCampos
             value={comissao}
             onChange={setComissao}
-            valorVenda={total}
+            valorVenda={total - (Number(valorFrete) || 0)}
             aviso="A comissão não entra no total a pagar até o pedido ser aprovado."
           />
         )}

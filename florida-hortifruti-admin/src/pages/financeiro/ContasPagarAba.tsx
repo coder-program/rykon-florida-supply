@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
 import {
   AlertTriangle,
   CalendarClock,
@@ -35,6 +34,7 @@ import {
 import { DespesaModal } from './DespesaModal'
 import { DespesaDetalheModal } from './DespesaDetalheModal'
 import { PagarParcelaModal, type ParcelaAPagar } from './PagarParcelaModal'
+import { PagarCompraModal, type CompraAPagar } from '../../components/PagarCompraModal'
 import { CadastrosModal } from './CadastrosModal'
 
 type Resposta = {
@@ -57,6 +57,7 @@ export function ContasPagarAba() {
   const [cadastros, setCadastros] = useState(false)
   const [detalhe, setDetalhe] = useState<string | null>(null)
   const [pagando, setPagando] = useState<ParcelaAPagar | null>(null)
+  const [pagandoCompra, setPagandoCompra] = useState<CompraAPagar | null>(null)
   const { categorias } = useCadastros()
   const fornecedores = useFornecedores()
 
@@ -279,9 +280,9 @@ export function ContasPagarAba() {
             <h3 className="text-sm font-semibold text-gray-800">
               Compras de estoque não pagas ao fornecedor
             </h3>
-            <Link to="/estoque" className="text-sm text-green-700 hover:underline">
-              Registrar pagamento no Estoque →
-            </Link>
+            <span className="text-xs text-gray-500">
+              Pagar aqui ou no Estoque dá no mesmo: as duas telas ficam iguais
+            </span>
           </div>
           <TableScroll>
             <table className="w-full min-w-[480px] text-sm">
@@ -290,6 +291,7 @@ export function ContasPagarAba() {
                   <th className="px-4 py-2">Data da compra</th>
                   <th className="px-4 py-2">Fornecedor</th>
                   <th className="px-4 py-2 text-right">Valor</th>
+                  <th className="px-4 py-2" />
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
@@ -298,6 +300,11 @@ export function ContasPagarAba() {
                     <td className="px-4 py-2">{formatDate(c.data)}</td>
                     <td className="px-4 py-2">{c.fornecedor}</td>
                     <td className="px-4 py-2 text-right font-medium">{formatBRL(c.valor)}</td>
+                    <td className="px-4 py-2 text-right">
+                      <Button size="sm" variant="secondary" onClick={() => setPagandoCompra(c)}>
+                        Registrar pagamento
+                      </Button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -310,6 +317,7 @@ export function ContasPagarAba() {
       <CadastrosModal open={cadastros} onClose={() => setCadastros(false)} />
       <DespesaDetalheModal id={detalhe} onClose={() => setDetalhe(null)} />
       <PagarParcelaModal parcela={pagando} onClose={() => setPagando(null)} />
+      <PagarCompraModal compra={pagandoCompra} onClose={() => setPagandoCompra(null)} />
     </div>
   )
 }

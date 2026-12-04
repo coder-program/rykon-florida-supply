@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
+import { ContaBancariaSelect, comConta } from './ContaBancariaSelect'
 import {
   FORMA_PAGAMENTO_LABEL,
   FORMAS_PAGAMENTO,
@@ -18,7 +19,6 @@ import {
   type HistoricoComissao,
   type LinhaComissao,
 } from '../lib/comissoes'
-import { useAuth } from '../contexts/useAuth'
 import { Badge } from './ui/Badge'
 import { Button } from './ui/Button'
 import { Input, Select } from './ui/Input'
@@ -49,9 +49,9 @@ function mensagemErro(e: unknown) {
 // Só aparece para administrador e financeiro (quem chama confere veComissoes).
 export function ComissaoPedido({ pedidoId, valorVenda }: { pedidoId: string; valorVenda: number }) {
   const qc = useQueryClient()
-  const isAdmin = useAuth().usuario?.papel === 'ADMINISTRADOR'
   const [form, setForm] = useState<ComissaoForm | null>(null)
   const [pagamento, setPagamento] = useState({ data: hojeISO(), formaPagamento: 'PIX' })
+  const [conta, setConta] = useState('')
 
   const { data, isLoading } = useQuery<Detalhe>({
     queryKey: ['comissao-pedido', pedidoId],
@@ -82,6 +82,7 @@ export function ComissaoPedido({ pedidoId, valorVenda }: { pedidoId: string; val
         representanteId: c!.representante.id,
         comissaoIds: [c!.id],
         ...pagamento,
+        ...comConta(conta),
       }),
     onSuccess: atualizar,
   })
@@ -93,8 +94,7 @@ export function ComissaoPedido({ pedidoId, valorVenda }: { pedidoId: string; val
 
   if (isLoading) return <p className="text-sm text-gray-400">Carregando comissão...</p>
 
-  // Vincular: admin e financeiro; editar depois de vinculada: só o administrador
-  const podeEditar = !c || isAdmin
+  // Vincular, editar e estornar: administrador e financeiro
   const paga = c?.status === 'PAGA' || c?.status === 'AJUSTE_NECESSARIO'
   const erroForm = erroComissao(editando)
   const erro = [salvar, pagar, estornar].find((m) => m.error)?.error
@@ -129,7 +129,7 @@ export function ComissaoPedido({ pedidoId, valorVenda }: { pedidoId: string; val
           <dd>{tipoRepresentante(c.representante)}</dd>
           <dt className="text-gray-500">Percentual de comissão</dt>
           <dd>{pct(c.percentual)}</dd>
-          <dt className="text-gray-500">Valor da venda (pedido)</dt>
+          <dt className="text-gray-500">Base (produtos com desconto, sem entrega)</dt>
           <dd>{formatBRL(c.valorVenda)}</dd>
           <dt className="font-semibold text-gray-700">Valor da comissão</dt>
           <dd className="font-semibold text-green-700">{formatBRL(c.valor)}</dd>
@@ -142,7 +142,7 @@ export function ComissaoPedido({ pedidoId, valorVenda }: { pedidoId: string; val
         </p>
       )}
 
-      {podeEditar && !paga ? (
+      {!paga && (
         <form
           onSubmit={(e) => {
             e.preventDefault()
@@ -157,15 +157,8 @@ export function ComissaoPedido({ pedidoId, valorVenda }: { pedidoId: string; val
             </Button>
           </div>
         </form>
-      ) : (
-        c &&
-        !paga && (
-          <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
-            Edição do representante e do percentual: somente administradores.
-          </p>
-        )
       )}
-      {paga && isAdmin && (
+      {paga && (
         <p className="text-xs text-gray-500">
           Comissão paga não pode ser editada. Estorne o pagamento para corrigir.
         </p>
@@ -194,6 +187,7 @@ export function ComissaoPedido({ pedidoId, valorVenda }: { pedidoId: string; val
               ))}
             </Select>
           </div>
+          <ContaBancariaSelect value={conta} onChange={setConta} />
           <div className="flex justify-end">
             <Button size="sm" disabled={pagar.isPending} onClick={() => pagar.mutate()}>
               {pagar.isPending ? 'Registrando...' : `Confirmar pagamento de ${formatBRL(c.valor)}`}
@@ -213,16 +207,14 @@ export function ComissaoPedido({ pedidoId, valorVenda }: { pedidoId: string; val
             {c.formaPagamento ? ` (${FORMA_PAGAMENTO_LABEL[c.formaPagamento]})` : ''} e não pode ser
             paga novamente.
           </span>
-          {isAdmin && (
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={estornar.isPending}
-              onClick={pedirEstorno}
-            >
-              Estornar pagamento
-            </Button>
-          )}
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={estornar.isPending}
+            onClick={pedirEstorno}
+          >
+            Estornar pagamento
+          </Button>
         </div>
       )}
 

@@ -10,8 +10,10 @@ import {
   Calendar,
   CalendarDays,
   Clock,
+  Landmark,
   Layers,
   Percent,
+  TrendingUp,
   Wallet,
 } from 'lucide-react'
 import { api } from '../../lib/api'
@@ -47,8 +49,11 @@ type Resposta = {
     contasEGastos: number
     comprasEstoque: number
     comissoes: number
+    operacional: number
     outrasSaidas: number
   }
+  saldoAtual: number
+  projecao30dias: { receber: number; pagar: number; saldo: number }
   meses: { mes: string; entradas: number; saidas: number; saldo: number }[]
   proximosVencimentos: Parcela[]
 }
@@ -86,16 +91,29 @@ export function ResumoAba() {
     queryFn: () =>
       api.get('/financeiro/resumo-financeiro', { params: periodo }).then((x) => x.data),
   })
+  // Operacional = vendas menos custos da operação; aportes e reembolsos vêm à parte
   const linhasResultado = r
     ? [
         ['Receitas (recebimentos de pedidos)', r.resultado.recebimentos],
-        ['Outras entradas (aportes)', r.resultado.outrasEntradas],
         ['Contas a pagar e gastos (pagos)', -r.resultado.contasEGastos],
         ['Compras de estoque (pagas)', -r.resultado.comprasEstoque],
         ['Comissões (pagas)', -r.resultado.comissoes],
-        ['Outras saídas (reembolsos e devoluções de aporte)', -r.resultado.outrasSaidas],
       ].filter(([, v], i) => i < 1 || v !== 0)
     : []
+  const linhasNaoOperacionais = r
+    ? [
+        ['Aportes de sócios', r.resultado.outrasEntradas],
+        ['Reembolsos e devoluções de aporte', -r.resultado.outrasSaidas],
+      ].filter(([, v]) => v !== 0)
+    : []
+  const linha = ([rotulo, valor]: (string | number)[]) => (
+    <div key={rotulo as string} className="flex justify-between gap-2 py-2">
+      <dt className="text-gray-600">{rotulo}</dt>
+      <dd className={cn('font-medium', (valor as number) < 0 ? 'text-red-600' : 'text-gray-900')}>
+        {formatBRL(valor as number)}
+      </dd>
+    </div>
+  )
 
   return (
     <div className="space-y-6">
@@ -153,6 +171,23 @@ export function ResumoAba() {
         />
       </div>
 
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <KpiCard
+          label="Saldo atual nas contas"
+          value={formatBRL(r?.saldoAtual ?? 0)}
+          sub="Consolidado das contas bancárias"
+          icon={Landmark}
+          color="bg-sky-100 text-sky-700"
+        />
+        <KpiCard
+          label="Saldo projetado (30 dias)"
+          value={formatBRL(r?.projecao30dias.saldo ?? 0)}
+          sub={`+ ${formatBRL(r?.projecao30dias.receber ?? 0)} a receber · − ${formatBRL(r?.projecao30dias.pagar ?? 0)} a pagar`}
+          icon={TrendingUp}
+          color="bg-green-100 text-green-700"
+        />
+      </div>
+
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <BarrasEntradasSaidas
           titulo="Fluxo de caixa (últimos 6 meses)"
@@ -176,21 +211,21 @@ export function ResumoAba() {
             <ArrowLeftRight className="h-4 w-4 text-green-700" /> Resultado do período
           </p>
           <dl className="divide-y divide-gray-100 text-sm">
-            {linhasResultado.map(([rotulo, valor]) => (
-              <div key={rotulo as string} className="flex justify-between gap-2 py-2">
-                <dt className="text-gray-600">{rotulo}</dt>
-                <dd
-                  className={cn(
-                    'font-medium',
-                    (valor as number) < 0 ? 'text-red-600' : 'text-gray-900',
-                  )}
-                >
-                  {formatBRL(valor as number)}
-                </dd>
-              </div>
-            ))}
+            {linhasResultado.map(linha)}
+            <div className="flex justify-between gap-2 py-2">
+              <dt className="font-semibold text-gray-800">Resultado operacional</dt>
+              <dd
+                className={cn(
+                  'font-semibold',
+                  (r?.resultado.operacional ?? 0) < 0 ? 'text-red-600' : 'text-gray-900',
+                )}
+              >
+                {formatBRL(r?.resultado.operacional ?? 0)}
+              </dd>
+            </div>
+            {linhasNaoOperacionais.map(linha)}
             <div className="flex justify-between gap-2 rounded-lg bg-green-50 px-2 py-2">
-              <dt className="font-semibold text-gray-800">Resultado do período</dt>
+              <dt className="font-semibold text-gray-800">Resultado do período (caixa)</dt>
               <dd
                 className={cn('font-bold', (r?.saldo ?? 0) < 0 ? 'text-red-600' : 'text-green-700')}
               >

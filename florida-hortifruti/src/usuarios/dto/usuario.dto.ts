@@ -107,6 +107,11 @@ export class CreateUsuarioDto {
   @IsBoolean()
   tambemMotorista?: boolean;
 
+  // Representante comercial: aparece na escolha da comissão do pedido
+  @IsOptional()
+  @IsBoolean()
+  representante?: boolean;
+
   @IsOptional()
   @ValidateNested()
   @Type(() => CreateEnderecoUsuarioDto)
@@ -160,6 +165,11 @@ export class UpdateUsuarioDto {
   @IsOptional()
   @IsBoolean()
   tambemMotorista?: boolean;
+
+  // Representante comercial: aparece na escolha da comissão do pedido
+  @IsOptional()
+  @IsBoolean()
+  representante?: boolean;
 
   @IsOptional()
   @ValidateNested()

@@ -7,6 +7,7 @@ import { Button } from '../../components/ui/Button'
 import { Input, MoneyInput, Select } from '../../components/ui/Input'
 import { mensagemErro, useCadastros, useFornecedores } from './comum'
 import { ComprovanteInput } from './PagarParcelaModal'
+import { ContaBancariaSelect, comConta } from '../../components/ContaBancariaSelect'
 
 type ParcelaForm = { valor: number; vencimento: string }
 
@@ -124,6 +125,7 @@ export function DespesaModal({
   const [tipo, setTipo] = useState<'unica' | 'parcelada' | 'recorrente'>('unica')
   const [primeiro, setPrimeiro] = useState(hojeISO())
   const [parcelas, setParcelas] = useState<ParcelaForm[] | null>(null)
+  const [conta, setConta] = useState('')
   const [pagamento, setPagamento] = useState({
     data: hojeISO(),
     formaPagamento: 'PIX',
@@ -143,6 +145,7 @@ export function DespesaModal({
     setTipo('unica')
     setParcelas(null)
     setPagamento({ data: hojeISO(), formaPagamento: 'PIX', comprovante: '' })
+    setConta('')
     salvar.reset()
     onClose()
   }
@@ -158,6 +161,7 @@ export function DespesaModal({
                 data: pagamento.data,
                 formaPagamento: pagamento.formaPagamento,
                 comprovante: pagamento.comprovante || undefined,
+                ...comConta(conta),
               },
             }
           : {}),
@@ -217,6 +221,7 @@ export function DespesaModal({
                 </option>
               ))}
             </Select>
+            <ContaBancariaSelect value={conta} onChange={setConta} />
             <div className="sm:col-span-3">
               <ComprovanteInput
                 value={pagamento.comprovante}

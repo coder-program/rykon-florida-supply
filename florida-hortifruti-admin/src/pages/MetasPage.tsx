@@ -1025,7 +1025,7 @@ export function MetasPage() {
                           {s.motivo}
                           {s.emAndamento && (
                             <span className="rounded-full bg-[#4E8A1E] px-2.5 py-0.5 text-[11px] font-semibold text-white">
-                              Em andamento
+                              Em vigor
                             </span>
                           )}
                         </span>

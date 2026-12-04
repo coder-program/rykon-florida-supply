@@ -64,6 +64,7 @@ export class InvestimentosService {
         data: dataEfetiva(dto.data, 'Data do aporte'),
         valor: dto.valor,
         motivo: dto.motivo.trim(),
+        contaBancariaId: dto.contaBancariaId || null,
         usuarioId,
       },
       include: INCLUDE,
@@ -86,6 +87,7 @@ export class InvestimentosService {
         data: dataEfetiva(dto.data, 'Data do aporte'),
         valor: dto.valor,
         motivo: dto.motivo.trim(),
+        ...(dto.contaBancariaId !== undefined && { contaBancariaId: dto.contaBancariaId || null }),
       },
       include: INCLUDE,
     });
@@ -111,6 +113,7 @@ export class InvestimentosService {
         valor: dto.valor,
         data: dataEfetiva(dto.data, 'Data da devolução'),
         observacao: dto.observacao?.trim() || null,
+        contaBancariaId: dto.contaBancariaId || null,
         usuarioId,
       },
     });

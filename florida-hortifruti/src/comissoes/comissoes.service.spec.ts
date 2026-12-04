@@ -1,11 +1,14 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { criarPrismaMock, type PrismaMock } from '../test-utils/prisma-mock';
-import { statusComissao, valorComissao } from './comissoes.calc';
+import { baseComissao, statusComissao, valorComissao } from './comissoes.calc';
 import { ComissoesService } from './comissoes.service';
 
 describe('regras da comissão', () => {
   it('valor sobre o total final e status independentes do pagamento do cliente', () => {
     expect(valorComissao(1234.56, 3)).toBe(37.04);
+    expect(baseComissao({ totalFinal: 110.5, valorFrete: 10.2 })).toBe(100.3);
+    expect(baseComissao({ totalFinal: 5, valorFrete: 8 })).toBe(0);
+    expect(baseComissao({ totalFinal: 50 })).toBe(50);
     expect(statusComissao('AGUARDANDO_APROVACAO', false)).toBe('AGUARDANDO_APROVACAO');
     expect(statusComissao('APROVADO', false)).toBe('PENDENTE');
     expect(statusComissao('ENTREGUE', false)).toBe('PENDENTE');
@@ -37,7 +40,9 @@ describe('ComissoesService', () => {
       numero: 10,
       data: new Date('2026-12-01T15:00:00Z'),
       status: 'APROVADO',
-      totalFinal: 200,
+      // R$ 210 com R$ 10 de entrega: a comissão é sobre os R$ 200 dos produtos
+      totalFinal: 210,
+      valorFrete: 10,
       statusPagamento: 'PAGO',
       cliente: { razaoSocialOuNome: 'Mercado', nomeFantasia: null },
     },
@@ -83,7 +88,7 @@ describe('ComissoesService', () => {
 
   it('vincula, altera com histórico e não mexe em comissão paga', async () => {
     prisma.comissaoPedido.findUnique.mockResolvedValue(null);
-    prisma.usuario.findUnique.mockResolvedValue({ nome: 'Hugo', papel: 'REVENDEDOR' });
+    prisma.usuario.findFirst.mockResolvedValue({ nome: 'Hugo' });
     await service.definir('p1', { representanteId: 'r1', percentual: 4 }, ADM);
     expect(prisma.logAuditoria.create.mock.calls[0][0].data).toMatchObject({
       acao: 'VINCULAR_COMISSAO',
@@ -97,18 +102,18 @@ describe('ComissoesService', () => {
       representante: { nome: 'Hugo' },
     });
     await service.definir('p1', { representanteId: 'r1', percentual: 5 }, ADM);
-    // Editar depois do lançamento: só o administrador
-    await expect(
-      service.definir('p1', { representanteId: 'r1', percentual: 6 }, FINANCEIRO),
-    ).rejects.toThrow('Só o administrador');
+    // O financeiro também edita depois do lançamento
+    await service.definir('p1', { representanteId: 'r1', percentual: 6 }, FINANCEIRO);
     expect(prisma.logAuditoria.create.mock.calls[1][0].data).toMatchObject({
       acao: 'ALTERAR_COMISSAO',
       detalhes: { antes: { percentual: 4 }, depois: { percentual: 5 } },
     });
+    expect(prisma.logAuditoria.create.mock.calls[2][0].data.usuarioId).toBe('fin');
     await service.definir('p1', { representanteId: null }, ADM);
     expect(prisma.comissaoPedido.delete).toHaveBeenCalled();
 
-    prisma.usuario.findUnique.mockResolvedValue({ nome: 'Ana', papel: 'ADMINISTRADOR' });
+    // Fora do cadastro de representantes (ou revendedor comum): não vincula
+    prisma.usuario.findFirst.mockResolvedValue(null);
     await expect(
       service.definir('p1', { representanteId: 'adm', percentual: 3 }, ADM),
     ).rejects.toThrow('Representante inválido');
@@ -205,6 +210,8 @@ describe('ComissoesService', () => {
     const [p] = await service.pagamentos('r1');
     expect(p).toMatchObject({ registradoPor: 'Ana', estornadoPor: null, valorTotal: 10 });
     await service.representantes();
-    expect(prisma.usuario.findMany.mock.calls[1][0].where.papel.in).not.toContain('ADMINISTRADOR');
+    const where = prisma.usuario.findMany.mock.calls[1][0].where;
+    expect(where.representante).toBe(true);
+    expect(where.OR).toContainEqual({ papel: 'REVENDEDOR', tambemMotorista: true });
   });
 });

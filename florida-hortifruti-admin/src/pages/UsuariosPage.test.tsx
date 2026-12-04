@@ -56,6 +56,7 @@ describe('Usuários', () => {
       nome: 'Cesar',
       email: 'cesar@x',
       papel: 'SUPERVISOR',
+      representante: false,
       cpf: '529.982.247-25',
       dataNascimento: '1990-01-01',
       telefone: '(11) 99999-8888',
@@ -179,6 +180,7 @@ describe('Usuários', () => {
     await waitFor(() => expect(within(campo('Cidade', modal)).getByText('Barueri')).toBeTruthy())
     preencher('Cidade', 'bar', modal)
     preencher('Ponto de referência', 'portaria', modal)
+    fireEvent.click(within(modal).getByRole('checkbox', { name: /Representante comercial/ }))
 
     enviar(modal)
     expect(await within(modal).findByText('CPF já cadastrado e-mail em uso')).toBeTruthy()
@@ -192,6 +194,7 @@ describe('Usuários', () => {
       nome: 'Joana Silva',
       email: 'jo@x',
       papel: 'VENDEDOR',
+      representante: true,
       senha: 'segredo',
       cpf: '529.982.247-25',
       dataNascimento: '1995-05-05',

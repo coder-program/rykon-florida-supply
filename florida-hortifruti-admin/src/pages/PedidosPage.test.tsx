@@ -463,6 +463,9 @@ describe('detalhe do pedido', () => {
       descontoValor: 3,
       observacoes: null,
       aguardandoAlteracao: true,
+      // Venda abaixo do sugerido: quem autorizou fica no histórico (usuário já removido)
+      autorizacaoPreco: { por: null, em: '2026-11-10T13:30:00Z' },
+      linkRastreio: 'https://x/p/tok',
       itens: [{ ...ITEM, lote: null }],
       devolucoes: [
         {
@@ -493,6 +496,10 @@ describe('detalhe do pedido', () => {
     expect(await within(modal).findByText('Comprovante de entrega')).toBeTruthy()
     expect(within(modal).getByText('Ana')).toBeTruthy()
     expect(within(modal).getByText('portaria')).toBeTruthy()
+    expect(within(modal).getByText(/Venda abaixo do preço sugerido autorizada por/)).toBeTruthy()
+    expect(within(modal).getByText('usuário removido')).toBeTruthy()
+    // Compartilhar e comissão no mesmo detalhe: o bloco do WhatsApp aparece uma vez só
+    expect(within(modal).getAllByText('Compartilhar com o cliente')).toHaveLength(1)
     expect(within(modal).getByAltText('Foto da entrega')).toHaveAttribute('src', '/uploads/e.jpg')
     expect(within(modal).getByText(/em 12\/11\/2026/)).toBeTruthy()
     expect(within(modal).queryByRole('button', { name: 'Registrar pagamento' })).toBeNull()

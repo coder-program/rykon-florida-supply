@@ -263,11 +263,20 @@ export class PedidosService implements OnApplicationBootstrap {
       throw new ForbiddenException('Você não tem acesso a este pedido');
     }
 
-    const logsDevolucao = await this.prisma.logAuditoria.findMany({
-      where: { acao: 'REGISTRAR_DEVOLUCAO', entidadeId: id },
+    const logs = await this.prisma.logAuditoria.findMany({
+      where: { acao: { in: ['REGISTRAR_DEVOLUCAO', 'APROVAR_PEDIDO'] }, entidadeId: id },
       include: { usuario: { select: { id: true, nome: true } } },
       orderBy: { data: 'desc' },
     });
+    const logsDevolucao = logs.filter((l) => l.acao === 'REGISTRAR_DEVOLUCAO');
+    // Quem autorizou a venda abaixo do preço sugerido (fica no histórico da aprovação)
+    const logAutorizacao = logs.find(
+      (l) =>
+        l.acao === 'APROVAR_PEDIDO' && (l.detalhes as any)?.autorizouPrecoAbaixoDoSugerido === true,
+    );
+    const autorizacaoPreco = logAutorizacao
+      ? { por: logAutorizacao.usuario?.nome ?? null, em: logAutorizacao.data }
+      : null;
 
     const devolucoes = logsDevolucao.map((log) => {
       const detalhes = this.lerDetalhesDevolucao(log.detalhes as Prisma.JsonValue | null);
@@ -294,7 +303,7 @@ export class PedidosService implements OnApplicationBootstrap {
         : null;
 
     return this.semCustoParaRevendedor(
-      this.marcarAguardandoAlteracao({ ...pedido, devolucoes, linkRastreio }),
+      this.marcarAguardandoAlteracao({ ...pedido, devolucoes, linkRastreio, autorizacaoPreco }),
       papel,
     );
   }
@@ -922,7 +931,7 @@ export class PedidosService implements OnApplicationBootstrap {
   async aprovar(id: string, usuarioId: string, papel?: PapelUsuario) {
     const pedido = await this.findOne(id);
 
-    // Venda do revendedor abaixo do preço sugerido: só administrador/financeiro autoriza
+    // Venda do revendedor abaixo do preço sugerido: administrador, financeiro ou supervisor autoriza
     if (
       pedido.aguardandoAutorizacaoPreco &&
       papel !== PapelUsuario.ADMINISTRADOR &&
@@ -930,7 +939,7 @@ export class PedidosService implements OnApplicationBootstrap {
       papel !== PapelUsuario.SUPERVISOR
     ) {
       throw new ForbiddenException(
-        'Venda abaixo do preço sugerido: só o administrador pode autorizar este pedido',
+        'Venda abaixo do preço sugerido: só o administrador, o financeiro ou o supervisor pode autorizar este pedido',
       );
     }
 

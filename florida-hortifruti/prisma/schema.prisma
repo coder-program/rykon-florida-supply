@@ -44,6 +44,8 @@ model Usuario {
   // Revendedor que também é motorista (ex.: Hugo): mesmo login no app do Motorista,
   // com as entregas atribuídas a ele, e no app do Vendedor com as regras de revendedor
   tambemMotorista     Boolean      @default(false)
+  // Representante comercial (vendedor, supervisor, motorista ou motorista comercial): recebe comissão
+  representante       Boolean      @default(false)
   ativo               Boolean      @default(true)
   criadoEm            DateTime     @default(now())
 
@@ -386,16 +388,18 @@ model HistoricoStatusPedido {
 
 // Pagamentos parciais de um pedido a prazo - saldo devedor = totalFinal - soma(pagamentos)
 model PagamentoPedido {
-  id             String          @id @default(uuid())
-  pedidoId       String
-  pedido         Pedido          @relation(fields: [pedidoId], references: [id], onDelete: Cascade)
-  valor          Decimal         @db.Decimal(10, 2)
-  data           DateTime        @default(now())
-  formaPagamento FormaPagamento?
-  observacao     String?
-  usuarioId      String
-  usuario        Usuario         @relation(fields: [usuarioId], references: [id])
-  criadoEm       DateTime        @default(now())
+  id              String          @id @default(uuid())
+  pedidoId        String
+  pedido          Pedido          @relation(fields: [pedidoId], references: [id], onDelete: Cascade)
+  valor           Decimal         @db.Decimal(10, 2)
+  data            DateTime        @default(now())
+  formaPagamento  FormaPagamento?
+  observacao      String?
+  usuarioId       String
+  usuario         Usuario         @relation(fields: [usuarioId], references: [id])
+  criadoEm        DateTime        @default(now())
+  contaBancariaId String?
+  contaBancaria   ContaBancaria?  @relation(fields: [contaBancariaId], references: [id])
 
   @@index([pedidoId])
   @@map("pagamentos_pedido")
@@ -578,20 +582,22 @@ model Fornecedor {
 }
 
 model CompraEstoque {
-  id            String              @id @default(uuid())
+  id              String              @id @default(uuid())
   // Nome gravado na compra; entradas antigas (antes do cadastro) só têm o nome
-  fornecedor    String
-  fornecedorId  String?
-  fornecedorRef Fornecedor?         @relation(fields: [fornecedorId], references: [id])
-  valorFrete    Decimal             @default(0) @db.Decimal(10, 2)
-  valorComissao Decimal             @default(0) @db.Decimal(10, 2)
-  observacao    String?
-  data          DateTime            @default(now())
+  fornecedor      String
+  fornecedorId    String?
+  fornecedorRef   Fornecedor?         @relation(fields: [fornecedorId], references: [id])
+  valorFrete      Decimal             @default(0) @db.Decimal(10, 2)
+  valorComissao   Decimal             @default(0) @db.Decimal(10, 2)
+  observacao      String?
+  data            DateTime            @default(now())
   // Pagamento ao fornecedor (mercadoria + frete + comissão); nulo = pendente
-  dataPagamento DateTime?
-  usuarioId     String
-  usuario       Usuario             @relation(fields: [usuarioId], references: [id])
-  itens         ItemCompraEstoque[]
+  dataPagamento   DateTime?
+  contaBancariaId String?
+  contaBancaria   ContaBancaria?      @relation(fields: [contaBancariaId], references: [id])
+  usuarioId       String
+  usuario         Usuario             @relation(fields: [usuarioId], references: [id])
+  itens           ItemCompraEstoque[]
 
   @@map("compras_estoque")
 }
@@ -750,15 +756,17 @@ model MetaDiaSemMeta {
 // ==========================================
 
 model Investimento {
-  id        String   @id @default(uuid())
+  id              String         @id @default(uuid())
   // Quem fez o aporte
-  nome      String
-  data      DateTime
-  valor     Decimal  @db.Decimal(12, 2)
-  motivo    String
-  usuarioId String
-  usuario   Usuario  @relation(fields: [usuarioId], references: [id])
-  criadoEm  DateTime @default(now())
+  nome            String
+  data            DateTime
+  valor           Decimal        @db.Decimal(12, 2)
+  motivo          String
+  usuarioId       String
+  usuario         Usuario        @relation(fields: [usuarioId], references: [id])
+  criadoEm        DateTime       @default(now())
+  contaBancariaId String?
+  contaBancaria   ContaBancaria? @relation(fields: [contaBancariaId], references: [id])
 
   // Status (falta devolver / parcial / devolvido) sai da soma das devoluções
   devolucoes DevolucaoInvestimento[]
@@ -767,15 +775,17 @@ model Investimento {
 }
 
 model DevolucaoInvestimento {
-  id             String       @id @default(uuid())
-  investimentoId String
-  investimento   Investimento @relation(fields: [investimentoId], references: [id], onDelete: Cascade)
-  valor          Decimal      @db.Decimal(12, 2)
-  data           DateTime
-  observacao     String?
-  usuarioId      String
-  usuario        Usuario      @relation(fields: [usuarioId], references: [id])
-  criadoEm       DateTime     @default(now())
+  id              String         @id @default(uuid())
+  investimentoId  String
+  investimento    Investimento   @relation(fields: [investimentoId], references: [id], onDelete: Cascade)
+  valor           Decimal        @db.Decimal(12, 2)
+  data            DateTime
+  observacao      String?
+  usuarioId       String
+  usuario         Usuario        @relation(fields: [usuarioId], references: [id])
+  criadoEm        DateTime       @default(now())
+  contaBancariaId String?
+  contaBancaria   ContaBancaria? @relation(fields: [contaBancariaId], references: [id])
 
   @@index([investimentoId])
   @@map("devolucoes_investimento")
@@ -836,6 +846,8 @@ model ComissaoPagamento {
   estornadoEm     DateTime?
   estornadoPorId  String?
   motivoEstorno   String?
+  contaBancariaId String?
+  contaBancaria   ContaBancaria? @relation(fields: [contaBancariaId], references: [id])
 
   itens     ComissaoPagamentoItem[]
   comissoes ComissaoPedido[]
@@ -909,21 +921,79 @@ model Despesa {
 }
 
 model ParcelaDespesa {
-  id             String          @id @default(uuid())
-  despesaId      String
-  despesa        Despesa         @relation(fields: [despesaId], references: [id], onDelete: Cascade)
-  numero         Int
-  valor          Decimal         @db.Decimal(12, 2)
-  vencimento     DateTime
+  id              String          @id @default(uuid())
+  despesaId       String
+  despesa         Despesa         @relation(fields: [despesaId], references: [id], onDelete: Cascade)
+  numero          Int
+  valor           Decimal         @db.Decimal(12, 2)
+  vencimento      DateTime
   // Pagamento: nulo = em aberto
-  pagoEm         DateTime?
-  formaPagamento FormaPagamento?
-  comprovanteUrl String?
-  pagoPorId      String?
-  pagoPor        Usuario?        @relation("ParcelaPagaPor", fields: [pagoPorId], references: [id])
+  pagoEm          DateTime?
+  formaPagamento  FormaPagamento?
+  comprovanteUrl  String?
+  pagoPorId       String?
+  pagoPor         Usuario?        @relation("ParcelaPagaPor", fields: [pagoPorId], references: [id])
+  contaBancariaId String?
+  contaBancaria   ContaBancaria?  @relation(fields: [contaBancariaId], references: [id])
 
   @@index([despesaId])
   @@index([vencimento])
   @@index([pagoEm])
   @@map("parcelas_despesa")
+}
+
+// Contas bancárias da empresa. O saldo de abertura vale na data de referência: o que foi
+// lançado antes dela continua visível, mas não soma de novo no saldo.
+model ContaBancaria {
+  id               String   @id @default(uuid())
+  nome             String   @unique
+  banco            String?
+  saldoInicial     Decimal  @default(0) @db.Decimal(12, 2)
+  dataSaldoInicial DateTime
+  ativo            Boolean  @default(true)
+  criadoEm         DateTime @default(now())
+
+  pagamentosPedido       PagamentoPedido[]
+  comprasEstoque         CompraEstoque[]
+  investimentos          Investimento[]
+  devolucoesInvestimento DevolucaoInvestimento[]
+  comissoesPagamentos    ComissaoPagamento[]
+  parcelasDespesa        ParcelaDespesa[]
+  transferenciasSaida    TransferenciaBancaria[] @relation("TransferenciaOrigem")
+  transferenciasEntrada  TransferenciaBancaria[] @relation("TransferenciaDestino")
+
+  @@map("contas_bancarias")
+}
+
+// Transferência entre contas da própria empresa: não é receita nem despesa
+model TransferenciaBancaria {
+  id              String        @id @default(uuid())
+  origemId        String
+  origem          ContaBancaria @relation("TransferenciaOrigem", fields: [origemId], references: [id])
+  destinoId       String
+  destino         ContaBancaria @relation("TransferenciaDestino", fields: [destinoId], references: [id])
+  valor           Decimal       @db.Decimal(12, 2)
+  data            DateTime
+  descricao       String?
+  registradoPorId String
+  criadoEm        DateTime      @default(now())
+  estornadoEm     DateTime?
+  estornadoPorId  String?
+  motivoEstorno   String?
+
+  @@index([data])
+  @@map("transferencias_bancarias")
+}
+
+// Conciliação bancária manual: marca um movimento do fluxo de caixa como conferido no extrato
+// (fonte = de qual tabela veio o movimento). A integração com o Cora preenche isto depois.
+model Conciliacao {
+  id              String   @id @default(uuid())
+  fonte           String
+  registroId      String
+  conciliadoEm    DateTime @default(now())
+  conciliadoPorId String
+
+  @@unique([fonte, registroId])
+  @@map("conciliacoes")
 }

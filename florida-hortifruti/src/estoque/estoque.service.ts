@@ -291,9 +291,10 @@ export class EstoqueService {
 
   async registrarPagamentoCompra(
     id: string,
-    dto: { pago: boolean; dataPagamento?: string },
+    dto: { pago: boolean; dataPagamento?: string; contaBancariaId?: string; motivo?: string },
     usuarioId: string,
   ) {
+    // Mesmo registro para o Estoque e para Contas a Pagar: pagar em um atualiza o outro
     const compra = await this.prisma.compraEstoque.findUnique({ where: { id } });
     if (!compra) throw new NotFoundException('Compra não encontrada');
     // Meio-dia UTC: a data não "volta um dia" no fuso de Brasília
@@ -303,14 +304,26 @@ export class EstoqueService {
         : new Date()
       : null;
     await this.prisma.$transaction([
-      this.prisma.compraEstoque.update({ where: { id }, data: { dataPagamento } }),
+      this.prisma.compraEstoque.update({
+        where: { id },
+        data: { dataPagamento, contaBancariaId: dto.pago ? dto.contaBancariaId || null : null },
+      }),
       this.prisma.logAuditoria.create({
         data: {
           usuarioId,
           acao: dto.pago ? 'PAGAR_COMPRA' : 'REABRIR_PAGAMENTO_COMPRA',
           entidade: 'CompraEstoque',
           entidadeId: id,
-          detalhes: { dataPagamento: dataPagamento?.toISOString() ?? null },
+          detalhes: {
+            dataPagamento: dataPagamento?.toISOString() ?? null,
+            ...(dto.pago
+              ? { contaBancariaId: dto.contaBancariaId || null }
+              : {
+                  pagoEm: compra.dataPagamento?.toISOString() ?? null,
+                  contaBancariaId: compra.contaBancariaId,
+                  motivo: dto.motivo?.trim() || null,
+                }),
+          },
         },
       }),
     ]);

@@ -4,6 +4,7 @@ import { FileSpreadsheet, FileText } from 'lucide-react'
 import { api } from '../lib/api'
 import { formatBRL, formatDate } from '../lib/utils'
 import { Button } from './ui/Button'
+import { atualizarTelasDaCompra, PagarCompraModal, type CompraAPagar } from './PagarCompraModal'
 import { Input, Select } from './ui/Input'
 import { Card, CardContent, CardHeader, CardTitle } from './ui/Card'
 import {
@@ -163,10 +164,12 @@ export function RelatorioCompras({ produtos }: { produtos: { id: string; nome: s
     queryFn: () => api.get('/relatorios/compras', { params }).then((r) => r.data),
   })
 
-  const pagar = useMutation({
-    mutationFn: ({ compraId, pago }: { compraId: string; pago: boolean }) =>
-      api.patch(`/estoque/compras/${compraId}/pagamento`, { pago }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['rel-compras'] }),
+  const [pagando, setPagando] = useState<CompraAPagar | null>(null)
+  // Estorno do pagamento: volta para pendente com o motivo no histórico
+  const reabrir = useMutation({
+    mutationFn: ({ compraId, motivo }: { compraId: string; motivo: string }) =>
+      api.patch(`/estoque/compras/${compraId}/pagamento`, { pago: false, motivo }),
+    onSuccess: () => atualizarTelasDaCompra(qc),
   })
 
   const filtros = useMemo(() => {
@@ -362,13 +365,16 @@ export function RelatorioCompras({ produtos }: { produtos: { id: string; nome: s
                           )}
                           <button
                             type="button"
-                            disabled={pagar.isPending}
+                            disabled={reabrir.isPending}
                             onClick={() => {
-                              const msg = i.pago
-                                ? 'Voltar esta compra para pendente?'
-                                : `Marcar a compra de ${i.fornecedor} como paga hoje? (vale para todos os lotes desta compra)`
-                              if (window.confirm(msg))
-                                pagar.mutate({ compraId: i.compraId, pago: !i.pago })
+                              if (!i.pago) {
+                                setPagando({ id: i.compraId, fornecedor: i.fornecedor })
+                                return
+                              }
+                              const motivo = window
+                                .prompt('Motivo do estorno do pagamento:')
+                                ?.trim()
+                              if (motivo) reabrir.mutate({ compraId: i.compraId, motivo })
                             }}
                             className="text-xs font-medium text-gray-500 hover:text-green-700 hover:underline"
                           >
@@ -423,6 +429,7 @@ export function RelatorioCompras({ produtos }: { produtos: { id: string; nome: s
           </Card>
         </>
       )}
+      <PagarCompraModal compra={pagando} onClose={() => setPagando(null)} />
     </div>
   )
 }

@@ -94,7 +94,7 @@ describe('Controle de Comissões', () => {
     })
   })
 
-  it('financeiro não vê o botão de estorno (só administrador)', async () => {
+  it('financeiro também vê o botão de estorno', async () => {
     logar({ ...USUARIO, papel: 'ADMINISTRATIVO' })
     fake.quando('GET /comissoes/pagamentos', [
       {
@@ -113,6 +113,6 @@ describe('Controle de Comissões', () => {
     ])
     renderTela(<ComissoesPage />)
     expect(await screen.findByText(/registrado por Ana/)).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'Estornar' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Estornar' })).toBeTruthy()
   })
 })

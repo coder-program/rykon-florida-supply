@@ -3,7 +3,13 @@ import { StatusPedido } from '@prisma/client';
 export type StatusComissao =
   'AGUARDANDO_APROVACAO' | 'PENDENTE' | 'PAGA' | 'CANCELADA' | 'AJUSTE_NECESSARIO';
 
-/** Comissão sobre o valor final do pedido (já com desconto), em centavos exatos */
+/** Base da comissão: valor final dos produtos (já com desconto), sem a taxa de entrega */
+export function baseComissao(pedido: { totalFinal: unknown; valorFrete?: unknown }) {
+  const base = Number(pedido.totalFinal) - Number(pedido.valorFrete ?? 0);
+  return Math.max(0, Math.round(base * 100) / 100);
+}
+
+/** Comissão sobre a base (valor dos produtos com desconto), em centavos exatos */
 export function valorComissao(valorVenda: number, percentual: number) {
   return Math.round(valorVenda * percentual) / 100;
 }

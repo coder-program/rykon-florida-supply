@@ -111,12 +111,15 @@ describe('FinanceiroService', () => {
 
   it('reabrir estorna os pagamentos e registra na auditoria', async () => {
     prisma.pagamentoPedido.findMany.mockResolvedValue([
-      { valor: '50', data: 'd', formaPagamento: 'PIX' },
+      { valor: '50', data: 'd', formaPagamento: 'PIX', contaBancariaId: 'cora' },
     ]);
     prisma.pedido.update.mockReturnValue({ id: 'p' });
-    expect(await service.reabrir('p', 'u')).toEqual({ id: 'p' });
+    expect(await service.reabrir('p', 'u', ' cliente desistiu ')).toEqual({ id: 'p' });
     expect(prisma.logAuditoria.create.mock.calls[0][0].data.detalhes).toEqual({
-      pagamentosEstornados: [{ valor: 50, data: 'd', formaPagamento: 'PIX' }],
+      motivo: 'cliente desistiu',
+      pagamentosEstornados: [
+        { valor: 50, data: 'd', formaPagamento: 'PIX', contaBancariaId: 'cora' },
+      ],
     });
   });
 

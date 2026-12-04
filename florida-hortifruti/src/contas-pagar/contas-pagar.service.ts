@@ -9,7 +9,8 @@ import { PrismaService } from '../prisma.service';
 import { StorageService } from '../common/storage.service';
 import { dataEfetiva, hojeEmBrasilia } from '../common/data-efetiva';
 import { STATUS_FORA_DAS_VENDAS } from '../common/vendas';
-import { valorComissao } from '../comissoes/comissoes.calc';
+import { baseComissao, valorComissao } from '../comissoes/comissoes.calc';
+import { ContaBancariaDto, FonteMovimento, TransferenciaDto } from './dto/conta-bancaria.dto';
 import {
   CriarDespesaDto,
   DadosDespesaDto,
@@ -106,6 +107,8 @@ export function valorCompra(c: {
 
 export type Movimento = {
   id: string;
+  // De qual tabela veio (chave da conciliação junto com o id)
+  fonte: FonteMovimento;
   data: Date;
   tipo: 'ENTRADA' | 'SAIDA';
   origem: string;
@@ -113,7 +116,13 @@ export type Movimento = {
   descricao: string;
   valor: number;
   formaPagamento: string | null;
+  contaBancariaId: string | null;
+  // Aportes, devoluções de aporte, reembolsos e transferências não são receita de vendas
+  // nem entram no resultado operacional
+  operacional: boolean;
 };
+
+const sinal = (m: Movimento) => (m.tipo === 'ENTRADA' ? m.valor : -m.valor);
 
 const pedidoNumero = (numero: number) => `#${String(numero).padStart(6, '0')}`;
 
@@ -295,7 +304,13 @@ export class ContasPagarService {
         throw new BadRequestException('Comprovante inválido: envie uma foto ou imagem');
       }
     }
-    return { pagoEm, formaPagamento: dto.formaPagamento, comprovanteUrl, pagoPorId: usuarioId };
+    return {
+      pagoEm,
+      formaPagamento: dto.formaPagamento,
+      comprovanteUrl,
+      pagoPorId: usuarioId,
+      contaBancariaId: dto.contaBancariaId || null,
+    };
   }
 
   async criarDespesa(dto: CriarDespesaDto, usuarioId: string) {
@@ -448,7 +463,13 @@ export class ContasPagarService {
     await this.prisma.$transaction([
       this.prisma.parcelaDespesa.update({
         where: { id },
-        data: { pagoEm: null, formaPagamento: null, comprovanteUrl: null, pagoPorId: null },
+        data: {
+          pagoEm: null,
+          formaPagamento: null,
+          comprovanteUrl: null,
+          pagoPorId: null,
+          contaBancariaId: null,
+        },
       }),
       this.prisma.logAuditoria.create({
         data: {
@@ -462,6 +483,7 @@ export class ContasPagarService {
             pagoEm: diaBR(p.pagoEm),
             formaPagamento: p.formaPagamento,
             comprovanteUrl: p.comprovanteUrl,
+            contaBancariaId: p.contaBancariaId,
             motivo: motivo?.trim() || null,
           },
         },
@@ -531,43 +553,55 @@ export class ContasPagarService {
   /** Movimentos de caixa de todas as fontes no intervalo, do mais antigo ao mais recente */
   private async movimentos(gte: Date, lte: Date): Promise<Movimento[]> {
     const periodo = { gte, lte };
-    const [recebimentos, aportes, parcelas, comissoes, compras, devolucoesAporte, devolucoes] =
-      await Promise.all([
-        this.prisma.pagamentoPedido.findMany({
-          where: { data: periodo },
-          include: {
-            pedido: {
-              select: {
-                numero: true,
-                cliente: { select: { razaoSocialOuNome: true, nomeFantasia: true } },
-              },
+    const [
+      recebimentos,
+      aportes,
+      parcelas,
+      comissoes,
+      compras,
+      devolucoesAporte,
+      devolucoes,
+      transferencias,
+    ] = await Promise.all([
+      this.prisma.pagamentoPedido.findMany({
+        where: { data: periodo },
+        include: {
+          pedido: {
+            select: {
+              numero: true,
+              cliente: { select: { razaoSocialOuNome: true, nomeFantasia: true } },
             },
           },
-        }),
-        this.prisma.investimento.findMany({ where: { data: periodo } }),
-        this.prisma.parcelaDespesa.findMany({
-          where: { pagoEm: periodo },
-          include: INCLUDE_PARCELA,
-        }),
-        this.prisma.comissaoPagamento.findMany({
-          where: { data: periodo, estornadoEm: null },
-          include: { representante: { select: { nome: true } } },
-        }),
-        this.prisma.compraEstoque.findMany({
-          where: { dataPagamento: periodo },
-          include: { itens: { select: { valorProdutoInformado: true } } },
-        }),
-        this.prisma.devolucaoInvestimento.findMany({
-          where: { data: periodo },
-          include: { investimento: { select: { nome: true } } },
-        }),
-        // shortcut: o reembolso fica no JSON do log da devolução (gravado antes dele), por isso
-        // lê os logs até o fim do período; se ficar lento, levar o reembolso para uma tabela
-        this.prisma.logAuditoria.findMany({
-          where: { acao: 'REGISTRAR_DEVOLUCAO', data: { lte } },
-          select: { id: true, detalhes: true },
-        }),
-      ]);
+        },
+      }),
+      this.prisma.investimento.findMany({ where: { data: periodo } }),
+      this.prisma.parcelaDespesa.findMany({
+        where: { pagoEm: periodo },
+        include: INCLUDE_PARCELA,
+      }),
+      this.prisma.comissaoPagamento.findMany({
+        where: { data: periodo, estornadoEm: null },
+        include: { representante: { select: { nome: true } } },
+      }),
+      this.prisma.compraEstoque.findMany({
+        where: { dataPagamento: periodo },
+        include: { itens: { select: { valorProdutoInformado: true } } },
+      }),
+      this.prisma.devolucaoInvestimento.findMany({
+        where: { data: periodo },
+        include: { investimento: { select: { nome: true } } },
+      }),
+      // shortcut: o reembolso fica no JSON do log da devolução (gravado antes dele), por isso
+      // lê os logs até o fim do período; se ficar lento, levar o reembolso para uma tabela
+      this.prisma.logAuditoria.findMany({
+        where: { acao: 'REGISTRAR_DEVOLUCAO', data: { lte } },
+        select: { id: true, detalhes: true },
+      }),
+      this.prisma.transferenciaBancaria.findMany({
+        where: { data: periodo, estornadoEm: null },
+        include: { origem: { select: { nome: true } }, destino: { select: { nome: true } } },
+      }),
+    ]);
 
     const reembolsos = devolucoes.flatMap((l): Movimento[] => {
       const det = l.detalhes as { reembolso?: any; pedidoNumero?: number } | null;
@@ -578,21 +612,25 @@ export class ContasPagarService {
       return [
         {
           id: l.id,
+          fonte: 'REEMBOLSO',
           data,
           tipo: 'SAIDA',
           origem: 'Reembolsos de devolução',
-          categoria: 'Reembolso',
+          categoria: 'Reembolso de devolução',
           descricao: det?.pedidoNumero
             ? `Reembolso do pedido ${pedidoNumero(det.pedidoNumero)}`
             : 'Reembolso de devolução',
           valor: Number(r.valor),
           formaPagamento: r.formaPagamento ?? null,
+          contaBancariaId: r.contaBancariaId ?? null,
+          operacional: false,
         },
       ];
     });
     return [
       ...recebimentos.map((r): Movimento => ({
         id: r.id,
+        fonte: 'PAGAMENTO_PEDIDO',
         data: r.data,
         tipo: 'ENTRADA',
         origem: 'Recebimentos de pedidos',
@@ -600,19 +638,25 @@ export class ContasPagarService {
         descricao: `Recebimento pedido ${pedidoNumero(r.pedido.numero)} · ${r.pedido.cliente.nomeFantasia || r.pedido.cliente.razaoSocialOuNome}`,
         valor: n(r.valor),
         formaPagamento: r.formaPagamento,
+        contaBancariaId: r.contaBancariaId,
+        operacional: true,
       })),
       ...aportes.map((a): Movimento => ({
         id: a.id,
+        fonte: 'APORTE',
         data: a.data,
         tipo: 'ENTRADA',
         origem: 'Aportes de sócios',
-        categoria: 'Aporte',
+        categoria: 'Aporte de sócio',
         descricao: `Aporte de ${a.nome} · ${a.motivo}`,
         valor: n(a.valor),
         formaPagamento: null,
+        contaBancariaId: a.contaBancariaId,
+        operacional: false,
       })),
       ...parcelas.map((p): Movimento => ({
         id: p.id,
+        fonte: 'PARCELA',
         data: p.pagoEm!,
         tipo: 'SAIDA',
         origem: 'Contas e gastos',
@@ -623,9 +667,12 @@ export class ContasPagarService {
             : p.despesa.descricao,
         valor: n(p.valor),
         formaPagamento: p.formaPagamento,
+        contaBancariaId: p.contaBancariaId,
+        operacional: true,
       })),
       ...comissoes.map((c): Movimento => ({
         id: c.id,
+        fonte: 'COMISSAO',
         data: c.data,
         tipo: 'SAIDA',
         origem: 'Comissões',
@@ -633,9 +680,12 @@ export class ContasPagarService {
         descricao: `Comissão de ${c.representante.nome}`,
         valor: n(c.valorTotal),
         formaPagamento: c.formaPagamento,
+        contaBancariaId: c.contaBancariaId,
+        operacional: true,
       })),
       ...compras.map((c): Movimento => ({
         id: c.id,
+        fonte: 'COMPRA_ESTOQUE',
         data: c.dataPagamento!,
         tipo: 'SAIDA',
         origem: 'Compras de estoque',
@@ -643,37 +693,117 @@ export class ContasPagarService {
         descricao: `Pagamento fornecedor ${c.fornecedor}`,
         valor: valorCompra(c),
         formaPagamento: null,
+        contaBancariaId: c.contaBancariaId,
+        operacional: true,
       })),
       ...devolucoesAporte.map((d): Movimento => ({
         id: d.id,
+        fonte: 'DEVOLUCAO_APORTE',
         data: d.data,
         tipo: 'SAIDA',
         origem: 'Devoluções de aporte',
-        categoria: 'Aporte',
+        categoria: 'Devolução de aporte',
         descricao: `Devolução de aporte a ${d.investimento.nome}`,
         valor: n(d.valor),
         formaPagamento: null,
+        contaBancariaId: d.contaBancariaId,
+        operacional: false,
       })),
       ...reembolsos,
+      // Cada transferência sai de uma conta e entra na outra (no consolidado, se anulam)
+      ...transferencias.flatMap((t): Movimento[] => {
+        const base = {
+          fonte: 'TRANSFERENCIA' as const,
+          data: t.data,
+          origem: 'Transferências entre contas',
+          categoria: 'Transferência',
+          valor: n(t.valor),
+          formaPagamento: null,
+          operacional: false,
+        };
+        return [
+          {
+            ...base,
+            id: `${t.id}:saida`,
+            tipo: 'SAIDA',
+            descricao: `Transferência para ${t.destino.nome}`,
+            contaBancariaId: t.origemId,
+          },
+          {
+            ...base,
+            id: `${t.id}:entrada`,
+            tipo: 'ENTRADA',
+            descricao: `Transferência de ${t.origem.nome}`,
+            contaBancariaId: t.destinoId,
+          },
+        ];
+      }),
     ].sort((a, b) => a.data.getTime() - b.data.getTime());
   }
 
-  async fluxoCaixa(f: Periodo) {
+  /**
+   * Contas e a regra do saldo de abertura: o movimento de uma conta só soma no saldo a partir da
+   * data de referência dela. Lançamento sem conta (os antigos) usa a referência mais antiga:
+   * o que veio antes já está dentro dos saldos de abertura informados.
+   */
+  private async contasComReferencia() {
+    const contas = await this.prisma.contaBancaria.findMany({ orderBy: { nome: 'asc' } });
+    const referencia = new Map(contas.map((c) => [c.id, c.dataSaldoInicial]));
+    const maisAntiga = contas.reduce<Date | null>(
+      (min, c) => (!min || c.dataSaldoInicial < min ? c.dataSaldoInicial : min),
+      null,
+    );
+    const somaNoSaldo = (m: Movimento) => {
+      const ref = m.contaBancariaId ? (referencia.get(m.contaBancariaId) ?? null) : maisAntiga;
+      return !ref || m.data >= ref;
+    };
+    return { contas, somaNoSaldo };
+  }
+
+  /** Marca quais movimentos já foram conferidos no extrato */
+  private async comConciliacao<T extends Movimento>(movs: T[]) {
+    if (movs.length === 0) return [];
+    const conciliados = await this.prisma.conciliacao.findMany({
+      where: { registroId: { in: movs.map((m) => m.id) } },
+      select: { fonte: true, registroId: true },
+    });
+    const chaves = new Set(conciliados.map((c) => `${c.fonte}|${c.registroId}`));
+    return movs.map((m) => ({ ...m, conciliado: chaves.has(`${m.fonte}|${m.id}`) }));
+  }
+
+  async fluxoCaixa(f: Periodo & { contaBancariaId?: string }) {
     const { inicio, fim, gte, lte } = intervalo(f);
+    const { contas, somaNoSaldo } = await this.contasComReferencia();
+    const conta = f.contaBancariaId ? contas.find((c) => c.id === f.contaBancariaId) : null;
+    if (f.contaBancariaId && !conta) throw new NotFoundException('Conta bancária não encontrada');
+    // Uma conta: só os movimentos dela (com as transferências). Consolidado: tudo, menos as
+    // transferências, que só trocam o dinheiro de conta
+    const daVisao = (m: Movimento) =>
+      conta ? m.contaBancariaId === conta.id : m.fonte !== 'TRANSFERENCIA';
+
     // shortcut: o saldo inicial relê todo o histórico antes do período; com muitos anos de
     // dados, guardar fechamentos mensais
-    const [antes, movs] = await Promise.all([
+    const [antes, todos] = await Promise.all([
       this.movimentos(new Date(0), new Date(gte.getTime() - 1)),
       this.movimentos(gte, lte),
     ]);
+    // O saldo de abertura vale desde o início (antes da data de referência o saldo fica parado nele)
+    const abertura = conta
+      ? n(conta.saldoInicial)
+      : contas.reduce((s, c) => s + n(c.saldoInicial), 0);
     const saldoInicial = centavos(
-      antes.reduce((s, m) => s + (m.tipo === 'ENTRADA' ? m.valor : -m.valor), 0),
+      abertura +
+        antes.filter((m) => daVisao(m) && somaNoSaldo(m)).reduce((s, m) => s + sinal(m), 0),
     );
 
+    const listados = todos.filter(daVisao);
+    // Os de antes da data de referência ficam visíveis, mas não somam de novo
+    const movs = listados.filter(somaNoSaldo);
     let saldo = saldoInicial;
-    const comSaldo = movs.map((m) => {
-      saldo = centavos(saldo + (m.tipo === 'ENTRADA' ? m.valor : -m.valor));
-      return { ...m, saldo };
+    const comSaldo = listados.map((m) => {
+      const soma = somaNoSaldo(m);
+      if (soma) saldo = centavos(saldo + sinal(m));
+      return { ...m, saldo, foraDoSaldo: !soma };
     });
     const dias = new Map<string, { dia: string; entradas: number; saidas: number }>();
     const origens = new Map<string, { origem: string; tipo: Movimento['tipo']; valor: number }>();
@@ -701,6 +831,7 @@ export class ContasPagarService {
     return {
       inicio,
       fim,
+      conta: conta ? { id: conta.id, nome: conta.nome } : null,
       saldoInicial,
       entradas,
       saidas,
@@ -712,8 +843,153 @@ export class ContasPagarService {
         .map(([nome, valor]) => ({ nome, valor }))
         .sort((a, b) => b.valor - a.valor),
       // Mais recentes primeiro, cada um com o saldo depois dele
-      movimentos: comSaldo.reverse(),
+      movimentos: await this.comConciliacao(comSaldo.reverse()),
     };
+  }
+
+  // ---------- Contas bancárias, transferências e conciliação ----------
+
+  /** Saldo de hoje de cada conta e o consolidado (contas + lançamentos antigos sem conta) */
+  async saldosContas() {
+    const { contas, somaNoSaldo } = await this.contasComReferencia();
+    const movs = (await this.movimentos(new Date(0), new Date())).filter(somaNoSaldo);
+    const somaDa = (contaId: string | null) =>
+      movs
+        .filter((m) => m.contaBancariaId === contaId && m.fonte !== 'TRANSFERENCIA')
+        .reduce((s, m) => s + sinal(m), 0);
+    const linhas = contas.map((c) => ({
+      id: c.id,
+      nome: c.nome,
+      banco: c.banco,
+      ativo: c.ativo,
+      saldoInicial: n(c.saldoInicial),
+      dataSaldoInicial: diaBR(c.dataSaldoInicial),
+      saldo: centavos(
+        n(c.saldoInicial) +
+          movs.filter((m) => m.contaBancariaId === c.id).reduce((s, m) => s + sinal(m), 0),
+      ),
+    }));
+    const semConta = centavos(somaDa(null));
+    return {
+      contas: linhas,
+      semConta,
+      consolidado: centavos(linhas.reduce((s, c) => s + c.saldo, 0) + semConta),
+    };
+  }
+
+  /** Lista curta para escolher a conta nos recebimentos e pagamentos */
+  contasAtivas() {
+    return this.prisma.contaBancaria.findMany({
+      where: { ativo: true },
+      select: { id: true, nome: true, banco: true },
+      orderBy: { nome: 'asc' },
+    });
+  }
+
+  async salvarConta(dto: ContaBancariaDto, usuarioId: string, id?: string) {
+    const nome = dto.nome.trim();
+    const mesmoNome = await this.prisma.contaBancaria.findFirst({
+      where: { nome: { equals: nome, mode: 'insensitive' }, ...(id ? { NOT: { id } } : {}) },
+    });
+    if (mesmoNome) throw new ConflictException('Já existe uma conta com este nome');
+    const data = {
+      nome,
+      banco: dto.banco?.trim() || null,
+      saldoInicial: dto.saldoInicial,
+      dataSaldoInicial: inicioDoDia(dto.dataSaldoInicial),
+      ...(dto.ativo !== undefined ? { ativo: dto.ativo } : {}),
+    };
+    const conta = id
+      ? await this.prisma.contaBancaria.update({ where: { id }, data })
+      : await this.prisma.contaBancaria.create({ data });
+    await this.prisma.logAuditoria.create({
+      data: {
+        usuarioId,
+        acao: id ? 'EDITAR_CONTA_BANCARIA' : 'CRIAR_CONTA_BANCARIA',
+        entidade: 'ContaBancaria',
+        entidadeId: conta.id,
+        detalhes: { ...data, dataSaldoInicial: dto.dataSaldoInicial },
+      },
+    });
+    return conta;
+  }
+
+  transferencias() {
+    return this.prisma.transferenciaBancaria.findMany({
+      include: { origem: { select: { nome: true } }, destino: { select: { nome: true } } },
+      orderBy: { data: 'desc' },
+      take: 100,
+    });
+  }
+
+  async transferir(dto: TransferenciaDto, usuarioId: string) {
+    if (dto.origemId === dto.destinoId) {
+      throw new BadRequestException('Escolha contas diferentes para a transferência');
+    }
+    const contas = await this.prisma.contaBancaria.count({
+      where: { id: { in: [dto.origemId, dto.destinoId] } },
+    });
+    if (contas !== 2) throw new NotFoundException('Conta bancária não encontrada');
+    const data = dataEfetiva(dto.data, 'Data da transferência');
+    return this.prisma.$transaction(async (tx) => {
+      const t = await tx.transferenciaBancaria.create({
+        data: {
+          origemId: dto.origemId,
+          destinoId: dto.destinoId,
+          valor: dto.valor,
+          data,
+          descricao: dto.descricao?.trim() || null,
+          registradoPorId: usuarioId,
+        },
+      });
+      await tx.logAuditoria.create({
+        data: {
+          usuarioId,
+          acao: 'TRANSFERIR_ENTRE_CONTAS',
+          entidade: 'TransferenciaBancaria',
+          entidadeId: t.id,
+          detalhes: { origemId: dto.origemId, destinoId: dto.destinoId, valor: dto.valor },
+        },
+      });
+      return t;
+    });
+  }
+
+  async estornarTransferencia(id: string, motivo: string, usuarioId: string) {
+    // "Ainda não estornada" na própria atualização: dois cliques não estornam duas vezes
+    const { count } = await this.prisma.transferenciaBancaria.updateMany({
+      where: { id, estornadoEm: null },
+      data: { estornadoEm: new Date(), estornadoPorId: usuarioId, motivoEstorno: motivo.trim() },
+    });
+    if (count === 0) throw new BadRequestException('Transferência não encontrada ou já estornada');
+    await this.prisma.logAuditoria.create({
+      data: {
+        usuarioId,
+        acao: 'ESTORNAR_TRANSFERENCIA',
+        entidade: 'TransferenciaBancaria',
+        entidadeId: id,
+        detalhes: { motivo: motivo.trim() },
+      },
+    });
+    return { ok: true };
+  }
+
+  async conciliar(
+    fonte: FonteMovimento,
+    registroId: string,
+    conciliado: boolean,
+    usuarioId: string,
+  ) {
+    if (conciliado) {
+      await this.prisma.conciliacao.upsert({
+        where: { fonte_registroId: { fonte, registroId } },
+        create: { fonte, registroId, conciliadoPorId: usuarioId },
+        update: {},
+      });
+    } else {
+      await this.prisma.conciliacao.deleteMany({ where: { fonte, registroId } });
+    }
+    return { ok: true };
   }
 
   // ---------- Resumo financeiro do período ----------
@@ -726,36 +1002,49 @@ export class ContasPagarService {
     const inicioMeses = new Date(Date.UTC(ano, mes - 6, 1)).toISOString().slice(0, 10);
     const limite = (dias: number) => fimDoDia(diaBR(new Date(Date.now() + dias * 864e5)));
 
-    const [movsMeses, movsPeriodo, abertas, pedidos, gastos, comissoes] = await Promise.all([
-      this.movimentos(inicioDoDia(inicioMeses), fimDoDia(fim)),
-      this.movimentos(gte, lte),
-      this.prisma.parcelaDespesa.findMany({
-        where: { pagoEm: null },
-        include: INCLUDE_PARCELA,
-        orderBy: [{ vencimento: 'asc' }, { numero: 'asc' }],
-      }),
-      this.prisma.pedido.findMany({
-        where: {
-          statusPagamento: { not: 'PAGO' },
-          status: { notIn: [...STATUS_FORA_DAS_VENDAS] },
-        },
-        select: { totalFinal: true, dataVencimento: true, pagamentos: { select: { valor: true } } },
-      }),
-      this.gastos(f),
-      // Comissões pendentes: pedido aprovado e comissão ainda não paga
-      this.prisma.comissaoPedido.findMany({
-        where: { pagamentoId: null, pedido: { status: { notIn: [...STATUS_FORA_DAS_VENDAS] } } },
-        select: { percentual: true, pedido: { select: { totalFinal: true } } },
-      }),
-    ]);
+    const semTransferencias = (movs: Movimento[]) =>
+      movs.filter((m) => m.fonte !== 'TRANSFERENCIA');
+    const [movsMeses, movsPeriodo, abertas, pedidos, gastos, comissoes, saldos] = await Promise.all(
+      [
+        this.movimentos(inicioDoDia(inicioMeses), fimDoDia(fim)).then(semTransferencias),
+        this.movimentos(gte, lte).then(semTransferencias),
+        this.prisma.parcelaDespesa.findMany({
+          where: { pagoEm: null },
+          include: INCLUDE_PARCELA,
+          orderBy: [{ vencimento: 'asc' }, { numero: 'asc' }],
+        }),
+        this.prisma.pedido.findMany({
+          where: {
+            statusPagamento: { not: 'PAGO' },
+            status: { notIn: [...STATUS_FORA_DAS_VENDAS] },
+          },
+          select: {
+            totalFinal: true,
+            dataVencimento: true,
+            pagamentos: { select: { valor: true } },
+          },
+        }),
+        this.gastos(f),
+        // Comissões pendentes: pedido aprovado e comissão ainda não paga
+        this.prisma.comissaoPedido.findMany({
+          where: { pagamentoId: null, pedido: { status: { notIn: [...STATUS_FORA_DAS_VENDAS] } } },
+          select: { percentual: true, pedido: { select: { totalFinal: true, valorFrete: true } } },
+        }),
+        this.saldosContas(),
+      ],
+    );
 
     const receber = { valor: 0, quantidade: 0 };
     const receberVencido = { valor: 0, quantidade: 0 };
+    let receber30 = 0;
+    const dia30 = diaBR(new Date(Date.now() + 30 * 864e5));
     for (const p of pedidos) {
       const saldo = n(p.totalFinal) - p.pagamentos.reduce((s, x) => s + n(x.valor), 0);
       if (saldo <= 0) continue;
       receber.valor += saldo;
       receber.quantidade++;
+      // Projeção: o que vence até 30 dias (inclui o já vencido; sem vencimento fica fora)
+      if (p.dataVencimento && diaBR(p.dataVencimento) <= dia30) receber30 += saldo;
       if (p.dataVencimento && diaBR(p.dataVencimento) < hoje) {
         receberVencido.valor += saldo;
         receberVencido.quantidade++;
@@ -788,6 +1077,13 @@ export class ContasPagarService {
       );
     const entradas = somaPeriodo('ENTRADA');
     const saidas = somaPeriodo('SAIDA');
+    const recebimentos = somaPeriodo('ENTRADA', 'Recebimentos de pedidos');
+    const contasEGastos = somaPeriodo('SAIDA', 'Contas e gastos');
+    const comprasEstoque = somaPeriodo('SAIDA', 'Compras de estoque');
+    const comissoesPagas = somaPeriodo('SAIDA', 'Comissões');
+    const pagar30 = centavos(
+      linhasAbertas.filter((p) => p.vencimento <= limite(30)).reduce((s, p) => s + p.valor, 0),
+    );
 
     return {
       inicio,
@@ -805,7 +1101,7 @@ export class ContasPagarService {
       gastosPorCategoria: gastos.porCategoria,
       comissoesPendentes: {
         valor: centavos(
-          comissoes.reduce((s, c) => s + valorComissao(n(c.pedido.totalFinal), n(c.percentual)), 0),
+          comissoes.reduce((s, c) => s + valorComissao(baseComissao(c.pedido), n(c.percentual)), 0),
         ),
         quantidade: comissoes.length,
       },
@@ -814,15 +1110,24 @@ export class ContasPagarService {
       saldo: centavos(entradas - saidas),
       // Resultado do período por origem (o mesmo dinheiro do fluxo de caixa)
       resultado: {
-        recebimentos: somaPeriodo('ENTRADA', 'Recebimentos de pedidos'),
-        contasEGastos: somaPeriodo('SAIDA', 'Contas e gastos'),
-        comprasEstoque: somaPeriodo('SAIDA', 'Compras de estoque'),
-        comissoes: somaPeriodo('SAIDA', 'Comissões'),
-        outrasEntradas: centavos(entradas - somaPeriodo('ENTRADA', 'Recebimentos de pedidos')),
+        recebimentos,
+        contasEGastos,
+        comprasEstoque,
+        comissoes: comissoesPagas,
+        // Só vendas menos custos da operação: aportes, devoluções de aporte e reembolsos ficam fora
+        operacional: centavos(recebimentos - contasEGastos - comprasEstoque - comissoesPagas),
+        outrasEntradas: centavos(entradas - recebimentos),
         outrasSaidas: centavos(
           somaPeriodo('SAIDA', 'Reembolsos de devolução') +
             somaPeriodo('SAIDA', 'Devoluções de aporte'),
         ),
+      },
+      // Saldo de hoje nas contas e projeção para 30 dias (a receber e a pagar até lá)
+      saldoAtual: saldos.consolidado,
+      projecao30dias: {
+        receber: centavos(receber30),
+        pagar: pagar30,
+        saldo: centavos(saldos.consolidado + receber30 - pagar30),
       },
       meses: [...meses.values()].map((m) => ({ ...m, saldo: centavos(m.entradas - m.saidas) })),
       proximosVencimentos: linhasAbertas.filter((p) => p.situacao === 'A_VENCER').slice(0, 5),

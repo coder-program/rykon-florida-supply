@@ -51,6 +51,11 @@ export class PagarParcelaDto {
   @IsOptional()
   @IsString()
   comprovante?: string;
+
+  // Conta bancária de onde saiu o dinheiro
+  @IsOptional()
+  @IsString()
+  contaBancariaId?: string;
 }
 
 export class EstornarParcelaDto {

@@ -20,6 +20,11 @@ export class RegistrarPagamentoDto {
   @IsOptional()
   @IsString()
   data?: string;
+
+  // Conta bancária do recebimento/pagamento
+  @IsOptional()
+  @IsString()
+  contaBancariaId?: string;
 }
 
 export class MarcarPagoDto {
@@ -32,4 +37,16 @@ export class MarcarPagoDto {
   @IsOptional()
   @IsIn(FORMAS_PAGAMENTO_ATIVAS, { message: MENSAGEM_FORMA_INVALIDA })
   formaPagamento?: FormaPagamento;
+
+  // Conta bancária do recebimento/pagamento
+  @IsOptional()
+  @IsString()
+  contaBancariaId?: string;
+}
+
+export class ReabrirPagamentoDto {
+  // Motivo do estorno: fica no histórico com quem estornou, dia e hora
+  @IsOptional()
+  @IsString()
+  motivo?: string;
 }

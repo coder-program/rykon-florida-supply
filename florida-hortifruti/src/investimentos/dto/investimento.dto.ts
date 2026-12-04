@@ -18,6 +18,11 @@ export class SalvarInvestimentoDto {
   @IsString()
   @IsNotEmpty({ message: 'Informe o motivo do aporte' })
   motivo: string;
+
+  // Conta bancária em que o aporte entrou
+  @IsOptional()
+  @IsString()
+  contaBancariaId?: string;
 }
 
 export class RegistrarDevolucaoInvestimentoDto {
@@ -33,4 +38,9 @@ export class RegistrarDevolucaoInvestimentoDto {
   @IsOptional()
   @IsString()
   observacao?: string;
+
+  // Conta bancária de onde saiu a devolução
+  @IsOptional()
+  @IsString()
+  contaBancariaId?: string;
 }

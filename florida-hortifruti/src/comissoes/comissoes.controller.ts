@@ -39,9 +39,8 @@ export class ComissoesController {
     return this.service.pagar(dto, req.user.id);
   }
 
-  // Estorno/ajuste de pagamento: exclusivo do administrador
+  // Estorno/ajuste de pagamento: administrador e financeiro (fica no histórico)
   @Post('pagamentos/:id/estornar')
-  @Roles(PapelUsuario.ADMINISTRADOR)
   estornar(@Param('id') id: string, @Body() dto: EstornarPagamentoDto, @Request() req: any) {
     return this.service.estornar(id, dto.motivo, req.user.id);
   }
@@ -62,7 +61,7 @@ export class ComissoesController {
     @Body() dto: DefinirComissaoDto,
     @Request() req: any,
   ) {
-    // Vincular no pedido novo: admin e financeiro; editar depois: só o administrador
+    // Vincular, editar e remover: administrador e financeiro (tudo vai para o histórico)
     return this.service.definir(pedidoId, dto, req.user);
   }
 }

@@ -1,24 +1,25 @@
 import {
   BadRequestException,
   ConflictException,
-  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { PapelUsuario, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma.service';
 import { dataEfetiva } from '../common/data-efetiva';
-import { statusComissao, StatusComissao, valorComissao } from './comissoes.calc';
+import { baseComissao, statusComissao, StatusComissao, valorComissao } from './comissoes.calc';
 import { DefinirComissaoDto, PagarComissoesDto } from './dto/comissao.dto';
 
-// Quem pode ser representante: vendedores e motoristas (inclui supervisor, revendedor e
-// motorista comercial, que também vendem)
-const PAPEIS_REPRESENTANTE: PapelUsuario[] = [
-  PapelUsuario.VENDEDOR,
-  PapelUsuario.SUPERVISOR,
-  PapelUsuario.MOTORISTA,
-  PapelUsuario.REVENDEDOR,
-];
+// Representante: marcado no cadastro e vendedor, supervisor, motorista ou motorista comercial
+// (revendedor que também é motorista). O revendedor comum não recebe comissão.
+const REPRESENTANTE = {
+  ativo: true,
+  representante: true,
+  OR: [
+    { papel: { in: [PapelUsuario.VENDEDOR, PapelUsuario.SUPERVISOR, PapelUsuario.MOTORISTA] } },
+    { papel: PapelUsuario.REVENDEDOR, tambemMotorista: true },
+  ],
+} satisfies Prisma.UsuarioWhereInput;
 
 export type FiltroComissoes = {
   inicio?: string;
@@ -38,6 +39,7 @@ const INCLUDE_COMISSAO = {
       data: true,
       status: true,
       totalFinal: true,
+      valorFrete: true,
       statusPagamento: true,
       cliente: { select: { razaoSocialOuNome: true, nomeFantasia: true } },
     },
@@ -56,7 +58,7 @@ type ComissaoCompleta = Prisma.ComissaoPedidoGetPayload<{ include: typeof INCLUD
 
 /** Linha da comissão: valor, status e dados do pedido e do pagamento */
 function montarLinha(c: ComissaoCompleta) {
-  const valorVenda = Number(c.pedido.totalFinal);
+  const valorVenda = baseComissao(c.pedido);
   const percentual = Number(c.percentual);
   const valorAtual = valorComissao(valorVenda, percentual);
   const pago = c.pagamento?.itens.find((i) => i.comissaoId === c.id);
@@ -89,7 +91,7 @@ export class ComissoesService {
 
   representantes() {
     return this.prisma.usuario.findMany({
-      where: { ativo: true, papel: { in: PAPEIS_REPRESENTANTE } },
+      where: REPRESENTANTE,
       select: { id: true, nome: true, papel: true, tambemMotorista: true },
       orderBy: { nome: 'asc' },
     });
@@ -196,9 +198,6 @@ export class ComissoesService {
       where: { pedidoId },
       include: { representante: { select: { nome: true } } },
     });
-    if (atual && usuario.papel !== PapelUsuario.ADMINISTRADOR) {
-      throw new ForbiddenException('Só o administrador pode editar a comissão');
-    }
     if (atual?.pagamentoId) {
       throw new BadRequestException(
         'Esta comissão já foi paga. Estorne o pagamento antes de alterar.',
@@ -217,11 +216,11 @@ export class ComissoesService {
       return this.doPedido(pedidoId);
     }
 
-    const representante = await this.prisma.usuario.findUnique({
-      where: { id: dto.representanteId },
-      select: { nome: true, papel: true },
+    const representante = await this.prisma.usuario.findFirst({
+      where: { id: dto.representanteId, ...REPRESENTANTE },
+      select: { nome: true },
     });
-    if (!representante || !PAPEIS_REPRESENTANTE.includes(representante.papel)) {
+    if (!representante) {
       throw new BadRequestException('Representante inválido');
     }
     const percentual = Number(dto.percentual);
@@ -255,7 +254,11 @@ export class ComissoesService {
     const ids = [...new Set(dto.comissaoIds)];
     const comissoes = await this.prisma.comissaoPedido.findMany({
       where: { id: { in: ids } },
-      include: { pedido: { select: { id: true, numero: true, status: true, totalFinal: true } } },
+      include: {
+        pedido: {
+          select: { id: true, numero: true, status: true, totalFinal: true, valorFrete: true },
+        },
+      },
     });
     if (comissoes.length !== ids.length) throw new NotFoundException('Comissão não encontrada');
     for (const c of comissoes) {
@@ -276,7 +279,7 @@ export class ComissoesService {
     }
 
     const itens = comissoes.map((c) => {
-      const valorVenda = Number(c.pedido.totalFinal);
+      const valorVenda = baseComissao(c.pedido);
       const percentual = Number(c.percentual);
       return {
         comissaoId: c.id,
@@ -298,6 +301,7 @@ export class ComissoesService {
           data,
           formaPagamento: dto.formaPagamento,
           observacoes: dto.observacoes?.trim() || null,
+          contaBancariaId: dto.contaBancariaId || null,
           registradoPorId: usuarioId,
           itens: {
             create: itens.map((i) => ({

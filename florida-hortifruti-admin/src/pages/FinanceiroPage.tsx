@@ -16,6 +16,7 @@ import {
   Percent,
   ArrowLeftRight,
   BarChart3,
+  Landmark,
 } from 'lucide-react'
 import { jsPDF } from 'jspdf'
 import autoTable from 'jspdf-autotable'
@@ -42,6 +43,7 @@ import { ContasPagarAba } from './financeiro/ContasPagarAba'
 import { GastosAba } from './financeiro/GastosAba'
 import { FluxoCaixaAba } from './financeiro/FluxoCaixaAba'
 import { ResumoAba } from './financeiro/ResumoAba'
+import { ContasBancariasAba } from './financeiro/ContasBancariasAba'
 import {
   RegistrarPagamentoModal,
   type PedidoPagamento,
@@ -146,12 +148,19 @@ function ContasAReceber() {
   const [pagando, setPagando] = useState<PedidoPagamento | null>(null)
 
   const reabrir = useMutation({
-    mutationFn: (pedidoId: string) => api.post(`/financeiro/reabrir/${pedidoId}`),
+    mutationFn: (v: { pedidoId: string; motivo: string }) =>
+      api.post(`/financeiro/reabrir/${v.pedidoId}`, { motivo: v.motivo }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['contas-a-receber'] })
       qc.invalidateQueries({ queryKey: ['financeiro-resumo'] })
     },
   })
+
+  // Estorno do recebimento: o motivo fica no histórico com quem estornou, dia e hora
+  function pedirReabrir(pedidoId: string) {
+    const motivo = window.prompt('Motivo do estorno (a conta volta para em aberto):')?.trim()
+    if (motivo) reabrir.mutate({ pedidoId, motivo })
+  }
 
   function formatarDataArquivo() {
     return new Date().toISOString().slice(0, 10)
@@ -404,7 +413,7 @@ function ContasAReceber() {
                       size="sm"
                       variant="secondary"
                       onClick={() => {
-                        if (confirm('Reabrir esta conta como em aberto?')) reabrir.mutate(c.id)
+                        pedirReabrir(c.id)
                       }}
                       disabled={reabrir.isPending}
                     >
@@ -517,8 +526,7 @@ function ContasAReceber() {
                                 size="sm"
                                 variant="secondary"
                                 onClick={() => {
-                                  if (confirm('Reabrir esta conta como em aberto?'))
-                                    reabrir.mutate(c.id)
+                                  pedirReabrir(c.id)
                                 }}
                                 disabled={reabrir.isPending}
                               >
@@ -666,6 +674,13 @@ export const ABAS_FINANCEIRO: Aba[] = [
     subtitulo: 'Entradas, saídas e saldo financeiro',
     icone: ArrowLeftRight,
     conteudo: () => emPainel(<FluxoCaixaAba />),
+  },
+  {
+    id: 'contas',
+    label: 'Contas Bancárias',
+    subtitulo: 'Saldo por conta, consolidado e transferências',
+    icone: Landmark,
+    conteudo: () => emPainel(<ContasBancariasAba />),
   },
   {
     id: 'resumo',

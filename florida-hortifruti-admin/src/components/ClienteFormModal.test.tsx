@@ -5,7 +5,7 @@ import { api } from '../lib/api'
 import { apiFalsa, ErroApi } from '../test/api-falsa'
 import { apiCompleta, CLIENTE } from '../test/dados'
 import { campo, janela, preencher } from '../test/campos'
-import { logar, renderTela } from '../test/render'
+import { logar, renderTela, USUARIO } from '../test/render'
 import { ClienteFormModal } from './ClienteFormModal'
 import { ContatosClienteModal } from './ContatosClienteModal'
 import { BuscaCliente } from './BuscaCliente'
@@ -254,6 +254,7 @@ describe('Formulário de cliente', () => {
 
 describe('Contatos do cliente', () => {
   it('fechado, lista e registro com erros', async () => {
+    logar({ ...USUARIO, papel: 'SUPERVISOR' })
     renderTela(<ContatosClienteModal cliente={null} onClose={() => {}} />)
     expect(screen.queryByRole('heading')).toBeNull()
     cleanup()
@@ -318,6 +319,8 @@ describe('Contatos do cliente', () => {
       <ContatosClienteModal cliente={{ id: 'c1', razaoSocialOuNome: 'VV' }} onClose={() => {}} />,
     )
     expect(await screen.findByText('Nenhum contato registrado ainda')).toBeTruthy()
+    // Administrador só consulta: sem o formulário de registro
+    expect(screen.queryByRole('button', { name: 'Registrar contato' })).toBeNull()
   })
 })
 

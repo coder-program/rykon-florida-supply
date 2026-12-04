@@ -59,6 +59,7 @@ const ABAS_FINANCEIRO = [
   { id: 'gastos', label: 'Gastos Operacionais' },
   { id: 'comissoes', label: 'Comissões' },
   { id: 'fluxo', label: 'Fluxo de Caixa' },
+  { id: 'contas', label: 'Contas Bancárias' },
   { id: 'resumo', label: 'Resumo Financeiro' },
 ]
 

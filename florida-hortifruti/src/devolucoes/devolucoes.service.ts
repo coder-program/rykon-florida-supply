@@ -83,6 +83,7 @@ type Reembolso = {
   lote?: string;
   valor?: number;
   formaPagamento?: string;
+  contaBancariaId?: string;
   perda?: { quantidade: number; lote: string; valor: number };
 };
 
@@ -500,6 +501,7 @@ export class DevolucoesService {
         }
         reembolso.valor = dto.valor;
         reembolso.formaPagamento = dto.formaPagamento;
+        if (dto.contaBancariaId) reembolso.contaBancariaId = dto.contaBancariaId;
         await this.aplicarDevolucaoNoPedido(tx, log.entidadeId, base);
       } else {
         if (!dto.quantidadeCaixas || !dto.loteId) {

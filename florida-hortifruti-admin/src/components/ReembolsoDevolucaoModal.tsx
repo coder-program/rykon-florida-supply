@@ -5,6 +5,7 @@ import { FORMAS_PAGAMENTO, FORMA_PAGAMENTO_LABEL } from '../lib/utils'
 import { Button } from './ui/Button'
 import { Input, Select } from './ui/Input'
 import { Modal } from './ui/Modal'
+import { ContaBancariaSelect, comConta } from './ContaBancariaSelect'
 
 function hojeIso() {
   return new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })
@@ -24,6 +25,7 @@ export function ReembolsoDevolucaoModal({
   const [loteId, setLoteId] = useState('')
   const [valor, setValor] = useState(String(devolucao.valorDevolucao ?? ''))
   const [formaPagamento, setFormaPagamento] = useState('')
+  const [conta, setConta] = useState('')
   const [perdaQuantidade, setPerdaQuantidade] = useState(String(devolucao.quantidadeCaixas ?? ''))
   const [perdaLote, setPerdaLote] = useState('')
   const [perdaValor, setPerdaValor] = useState('')
@@ -78,6 +80,7 @@ export function ReembolsoDevolucaoModal({
               data,
               valor: Number(valor),
               formaPagamento,
+              ...comConta(conta),
               perdaQuantidade: Number(perdaQuantidade),
               perdaLoteId,
               perdaValor: Number(perdaValor || perdaSugerida),
@@ -150,6 +153,7 @@ export function ReembolsoDevolucaoModal({
                 </option>
               ))}
             </Select>
+            <ContaBancariaSelect value={conta} onChange={setConta} />
             <p className="text-xs text-gray-500">
               O pedido é reduzido e as caixas devolvidas não voltam ao estoque. O valor perdido
               sugerido é o custo das caixas.

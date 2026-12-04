@@ -8,6 +8,7 @@ import { Cron } from '@nestjs/schedule';
 import { PrismaService } from '../prisma.service';
 import { StatusPedido, StatusPagamento, FormaPagamento, PapelUsuario } from '@prisma/client';
 import { dataEfetiva } from '../common/data-efetiva';
+import { STATUS_FORA_DAS_VENDAS } from '../common/vendas';
 import { hojeBrasilia, montarAvisoCobranca, TipoAvisoCobranca } from './avisos-cobranca.util';
 import { TIPO_PEDIDO_A_CAMINHO } from '../notificacoes/notificacoes.service';
 
@@ -25,7 +26,8 @@ export class FinanceiroService {
   // KPIs do painel financeiro
   async resumo(dataInicio?: string, dataFim?: string) {
     const whereBase: any = {
-      status: { notIn: [StatusPedido.CANCELADO, StatusPedido.REJEITADO] },
+      // Aguardando aprovação não entra em nenhum total até ser aprovado
+      status: { notIn: STATUS_FORA_DAS_VENDAS },
     };
 
     const periodoData: any = {};
@@ -112,7 +114,8 @@ export class FinanceiroService {
     dataFim?: string;
   }) {
     const where: any = {
-      status: { notIn: [StatusPedido.CANCELADO, StatusPedido.REJEITADO] },
+      // Aguardando aprovação não entra em nenhum total até ser aprovado
+      status: { notIn: STATUS_FORA_DAS_VENDAS },
     };
 
     if (filtros.vendedorId) where.vendedorId = filtros.vendedorId;
@@ -182,7 +185,7 @@ export class FinanceiroService {
 
   // Reabrir estorna os pagamentos: sem isso o saldo continuaria quitado e um novo
   // pagamento seria somado em dobro. Os valores estornados ficam na auditoria.
-  async reabrir(pedidoId: string, usuarioId: string) {
+  async reabrir(pedidoId: string, usuarioId: string, motivo?: string) {
     const pagamentos = await this.prisma.pagamentoPedido.findMany({ where: { pedidoId } });
     const [pedido] = await this.prisma.$transaction([
       this.prisma.pedido.update({
@@ -197,10 +200,12 @@ export class FinanceiroService {
           entidade: 'Pedido',
           entidadeId: pedidoId,
           detalhes: {
+            motivo: motivo?.trim() || null,
             pagamentosEstornados: pagamentos.map((p) => ({
               valor: Number(p.valor),
               data: p.data,
               formaPagamento: p.formaPagamento,
+              contaBancariaId: p.contaBancariaId,
             })),
           },
         },
@@ -213,7 +218,13 @@ export class FinanceiroService {
   // O saldo devedor é sempre recalculado a partir da soma de todos os pagamentos.
   async registrarPagamento(
     pedidoId: string,
-    dto: { valor: number; formaPagamento?: FormaPagamento; observacao?: string; data?: string },
+    dto: {
+      valor: number;
+      formaPagamento?: FormaPagamento;
+      observacao?: string;
+      data?: string;
+      contaBancariaId?: string;
+    },
     usuarioId: string,
     papel?: PapelUsuario,
   ) {
@@ -253,6 +264,7 @@ export class FinanceiroService {
           observacao: dto.observacao,
           data: dataPagamento,
           usuarioId,
+          contaBancariaId: dto.contaBancariaId || null,
         },
       });
 
@@ -309,6 +321,7 @@ export class FinanceiroService {
     papel?: PapelUsuario,
     data?: string,
     formaPagamento?: FormaPagamento,
+    contaBancariaId?: string,
   ) {
     const pedido = await this.prisma.pedido.findUnique({
       where: { id: pedidoId },
@@ -335,7 +348,13 @@ export class FinanceiroService {
     const forma = formaPagamento ?? pedido.formaPagamento;
     const { pedido: atualizado } = await this.registrarPagamento(
       pedidoId,
-      { valor: saldoDevedor, formaPagamento: forma, observacao: 'Quitação total', data },
+      {
+        valor: saldoDevedor,
+        formaPagamento: forma,
+        observacao: 'Quitação total',
+        data,
+        contaBancariaId,
+      },
       usuarioId,
       papel,
     );
