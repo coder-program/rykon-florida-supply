@@ -571,6 +571,30 @@ describe('detalhe do pedido', () => {
     )
   })
 
+  it('marcar como pago exige a conta do recebimento quando há contas', async () => {
+    fake.quando('POST /financeiro/marcar-pago/:id', {})
+    fake.quando('GET /financeiro/contas-bancarias/ativas', [
+      { id: 'cx', nome: 'Caixa físico', banco: null },
+      { id: 'cora', nome: 'Conta principal', banco: 'Cora' },
+    ])
+    abrir()
+    fireEvent.click(await screen.findByRole('button', { name: 'Marcar como pago' }))
+    const conta = (await screen.findByText('Conta do recebimento *')).parentElement!.querySelector(
+      'select',
+    )!
+    expect(screen.getByText('Conta principal (Cora)')).toBeTruthy()
+    const confirmar = screen.getByRole('button', { name: /Confirmar pagamento/ })
+    expect(confirmar).toHaveProperty('disabled', true)
+    fireEvent.change(conta, { target: { value: 'cx' } })
+    fireEvent.click(confirmar)
+    await waitFor(() =>
+      expect(fake.feitas('POST', '/financeiro/marcar-pago/p1')[0]?.data).toMatchObject({
+        formaPagamento: 'PIX',
+        contaBancariaId: 'cx',
+      }),
+    )
+  })
+
   it('pagar: forma antiga obriga escolher, erro da API e situações', async () => {
     fake.quando(
       'GET /pedidos/:id',

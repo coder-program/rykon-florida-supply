@@ -176,6 +176,9 @@ describe('ações em lote', () => {
     fake.quando('POST /financeiro/marcar-pago/:id', (c: { url: string }) =>
       c.url.endsWith('p3') ? new ErroApi(400, ['Saldo', 'divergente']) : {},
     )
+    fake.quando('GET /financeiro/contas-bancarias/ativas', [
+      { id: 'cx', nome: 'Caixa físico', banco: null },
+    ])
     renderTela(<PedidosPage />)
     await screen.findAllByText('#000181')
     const todos = screen.getByLabelText('Selecionar todos')
@@ -191,6 +194,10 @@ describe('ações em lote', () => {
     expect(screen.getByRole('button', { name: /Confirmar/ })).toBeDisabled()
     preencher('Data do pagamento', '2026-11-01')
     preencher('Forma de pagamento *', 'DINHEIRO')
+    // Todo recebimento identifica a conta
+    await screen.findByText('Conta bancária *', { selector: 'label' })
+    expect(screen.getByRole('button', { name: /Confirmar/ })).toBeDisabled()
+    preencher('Conta bancária *', 'cx')
     fireEvent.click(screen.getByRole('button', { name: /Confirmar/ }))
 
     const resultado = await waitFor(() => janela('Marcar como pago'))
@@ -202,6 +209,7 @@ describe('ações em lote', () => {
     expect(fake.feitas('POST', '/financeiro/marcar-pago/p1')[0].data).toEqual({
       data: '2026-11-01',
       formaPagamento: 'DINHEIRO',
+      contaBancariaId: 'cx',
     })
     fireEvent.click(within(resultado).getByRole('button', { name: 'OK' }))
     expect(screen.queryByText(/selecionado\(s\)/)).toBeNull()

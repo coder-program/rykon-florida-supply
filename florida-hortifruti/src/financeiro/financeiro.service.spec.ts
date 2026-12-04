@@ -156,6 +156,20 @@ describe('FinanceiroService', () => {
     );
   });
 
+  it('com contas cadastradas, todo recebimento exige a conta', async () => {
+    prisma.pedido.findUnique.mockResolvedValue(pedido());
+    prisma.contaBancaria.count.mockResolvedValue(2);
+    await expect(service.registrarPagamento('p', { valor: 10 }, 'u')).rejects.toThrow(
+      'Escolha a conta bancária',
+    );
+    await expect(service.marcarPago('p', 'u')).rejects.toThrow('Escolha a conta bancária');
+
+    prisma.pagamentoPedido.create.mockImplementation(async ({ data }: any) => data);
+    prisma.pedido.update.mockResolvedValue({ id: 'p' });
+    await service.registrarPagamento('p', { valor: 10, contaBancariaId: 'caixa' }, 'u');
+    expect(prisma.pagamentoPedido.create.mock.calls[0][0].data.contaBancariaId).toBe('caixa');
+  });
+
   it('registrar pagamento parcial e quitação', async () => {
     prisma.pedido.findUnique.mockResolvedValue(pedido());
     prisma.pagamentoPedido.create.mockImplementation(async ({ data }: any) => data);

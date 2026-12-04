@@ -49,6 +49,7 @@ import { useAuth } from '../contexts/useAuth'
 import { CompartilharWhatsApp } from '../components/CompartilharWhatsApp'
 import { Paginacao } from '../components/ui/Paginacao'
 import { ComissaoPedido } from '../components/ComissaoPedido'
+import { ContaBancariaSelect, comConta, useFaltaConta } from '../components/ContaBancariaSelect'
 import { veComissoes } from '../lib/permissoes'
 
 // Lista paginada na API: só a página atual vem do servidor (a lista inteira deixava a tela lenta)
@@ -190,6 +191,8 @@ export function PedidosPage() {
   const [dataPagamentoLote, setDataPagamentoLote] = useState(hojeISO)
   // Vazio = cada pedido quita com a própria forma de pagamento
   const [formaPagamentoLote, setFormaPagamentoLote] = useState('')
+  const [contaLote, setContaLote] = useState('')
+  const faltaContaLote = useFaltaConta(contaLote)
   const [executandoLote, setExecutandoLote] = useState(false)
   const [resultadoLote, setResultadoLote] = useState<{
     feitos: string[]
@@ -503,6 +506,7 @@ export function PedidosPage() {
           await api.post(`/financeiro/marcar-pago/${p.id}`, {
             data: dataPagamentoLote,
             formaPagamento: formaPagamentoLote || undefined,
+            ...comConta(contaLote),
           })
         feitos.push(numeroPedido(p))
       } catch (erro: any) {
@@ -702,11 +706,18 @@ export function PedidosPage() {
                 </select>
               </div>
             )}
+            {acaoLote === 'pago' && (
+              <div className="w-full sm:w-56">
+                <ContaBancariaSelect value={contaLote} onChange={setContaLote} obrigatoria />
+              </div>
+            )}
             <div className="flex gap-2">
               <Button
                 onClick={executarLote}
                 disabled={
-                  !acaoLote || executandoLote || (acaoLote === 'pago' && !dataPagamentoLote)
+                  !acaoLote ||
+                  executandoLote ||
+                  (acaoLote === 'pago' && (!dataPagamentoLote || faltaContaLote))
                 }
               >
                 <Check className="w-4 h-4" /> {executandoLote ? 'Processando...' : 'Confirmar'}

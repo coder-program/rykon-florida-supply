@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { api } from '../lib/api'
 import { apiFalsa } from '../test/api-falsa'
 import { logar, renderTela, USUARIO } from '../test/render'
@@ -112,7 +112,27 @@ describe('Controle de Comissões', () => {
       },
     ])
     renderTela(<ComissoesPage />)
+    fireEvent.click(await screen.findByRole('tab', { name: 'Pagamentos' }))
     expect(await screen.findByText(/registrado por Ana/)).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Estornar' })).toBeTruthy()
+  })
+
+  it('visão por representante soma geradas, pagas e pendentes e abre as comissões dele', async () => {
+    renderTela(<ComissoesPage />)
+    await screen.findByText('R$ 1.842,50')
+    fireEvent.click(screen.getByRole('tab', { name: 'Representantes' }))
+    const hugo = screen.getByText('Hugo', { selector: 'td' }).closest('tr')!
+    // Hugo: 3 + 1,71 pendentes e 3 pago
+    expect(hugo.textContent).toMatch(/R\$\s7,71/)
+    expect(hugo.textContent).toMatch(/R\$\s4,71/)
+    expect(screen.getByText('Valderir', { selector: 'td' })).toBeTruthy()
+
+    fireEvent.click(within(hugo).getByRole('button', { name: 'Ver comissões' }))
+    expect(await screen.findByLabelText('Selecionar comissão do pedido #000155')).toBeTruthy()
+    await waitFor(() =>
+      expect(fake.feitas('GET', '/comissoes').some((r) => r.params?.representanteId === 'r1')).toBe(
+        true,
+      ),
+    )
   })
 })

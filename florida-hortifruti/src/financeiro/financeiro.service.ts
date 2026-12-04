@@ -254,6 +254,14 @@ export class FinanceiroService {
     if (papel === PapelUsuario.VENDEDOR && valor < saldoDevedor - 0.01) {
       throw new ForbiddenException('Vendedor registra apenas o pagamento total do pedido');
     }
+    // Todo recebimento identifica onde o valor entrou (dinheiro: conta "Caixa físico");
+    // sem nenhuma conta cadastrada, segue aceitando
+    if (
+      !dto.contaBancariaId &&
+      (await this.prisma.contaBancaria.count({ where: { ativo: true } })) > 0
+    ) {
+      throw new BadRequestException('Escolha a conta bancária em que o valor foi recebido');
+    }
 
     return this.prisma.$transaction(async (tx) => {
       const pagamento = await tx.pagamentoPedido.create({

@@ -12,6 +12,12 @@ export function useContasAtivas() {
   })
 }
 
+/** Falta escolher a conta de um recebimento (só quando há contas cadastradas) */
+export function useFaltaConta(conta: string) {
+  const { data: contas = [] } = useContasAtivas()
+  return contas.length > 0 && !conta
+}
+
 /** Só manda a conta quando foi escolhida (lançamentos sem conta continuam aceitos) */
 export const comConta = (contaBancariaId: string) => (contaBancariaId ? { contaBancariaId } : {})
 
@@ -20,15 +26,23 @@ export function ContaBancariaSelect({
   value,
   onChange,
   label = 'Conta bancária',
+  obrigatoria = false,
 }: {
   value: string
   onChange: (id: string) => void
   label?: string
+  /** Recebimentos: a API recusa sem conta quando há contas cadastradas */
+  obrigatoria?: boolean
 }) {
   const { data: contas = [] } = useContasAtivas()
   if (contas.length === 0) return null
   return (
-    <Select label={label} value={value} onChange={(e) => onChange(e.target.value)}>
+    <Select
+      label={obrigatoria ? `${label} *` : label}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      required={obrigatoria}
+    >
       <option value="">Selecione a conta</option>
       {contas.map((c) => (
         <option key={c.id} value={c.id}>

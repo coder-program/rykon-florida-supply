@@ -148,9 +148,14 @@ export class ContasPagarController {
     return this.service.saldosContas();
   }
 
-  // Só a lista para escolher a conta: o supervisor também registra recebimentos
+  // Só a lista para escolher a conta: supervisor e vendedor (quitação no app) também recebem
   @Get('contas-bancarias/ativas')
-  @Roles(PapelUsuario.ADMINISTRADOR, PapelUsuario.ADMINISTRATIVO, PapelUsuario.SUPERVISOR)
+  @Roles(
+    PapelUsuario.ADMINISTRADOR,
+    PapelUsuario.ADMINISTRATIVO,
+    PapelUsuario.SUPERVISOR,
+    PapelUsuario.VENDEDOR,
+  )
   contasAtivas() {
     return this.service.contasAtivas();
   }

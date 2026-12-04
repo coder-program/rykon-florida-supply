@@ -66,6 +66,7 @@ export function DetalhePedidoPage() {
   const [modalPago, setModalPago] = useState(false)
   const [dataPagamento, setDataPagamento] = useState(hojeISO)
   const [formaPagamento, setFormaPagamento] = useState('')
+  const [contaPagamento, setContaPagamento] = useState('')
   const [erroPago, setErroPago] = useState('')
 
   const { data: p, isLoading } = useQuery({
@@ -113,11 +114,24 @@ export function DetalhePedidoPage() {
     setErro('')
   }, [p])
 
+  // Conta em que o valor entrou (dinheiro: "Caixa físico"); com contas cadastradas é obrigatória
+  const { data: contas = [] } = useQuery<{ id: string; nome: string; banco: string | null }[]>({
+    queryKey: ['contas-bancarias-ativas'],
+    queryFn: () => api.get('/financeiro/contas-bancarias/ativas').then((r) => r.data),
+    enabled: modalPago,
+    staleTime: 60_000,
+  })
+  const faltaConta = contas.length > 0 && !contaPagamento
+
   // Quitação total com a data em que o cliente realmente pagou. Vendedor só nos próprios
   // pedidos; o parcial fica com o financeiro e o supervisor no painel
   const marcarPago = useMutation({
     mutationFn: () =>
-      api.post(`/financeiro/marcar-pago/${id}`, { data: dataPagamento, formaPagamento }),
+      api.post(`/financeiro/marcar-pago/${id}`, {
+        data: dataPagamento,
+        formaPagamento,
+        ...(contaPagamento ? { contaBancariaId: contaPagamento } : {}),
+      }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['pedido', id] })
       qc.invalidateQueries({ queryKey: ['meus-pedidos'] })
@@ -675,10 +689,27 @@ export function DetalhePedidoPage() {
                 ))}
               </select>
             </label>
+            {contas.length > 0 && (
+              <label className="block mb-3">
+                <span className="text-xs font-medium text-gray-600">Conta do recebimento *</span>
+                <select
+                  value={contaPagamento}
+                  onChange={(e) => setContaPagamento(e.target.value)}
+                  className="mt-1 w-full min-h-11 rounded-lg border border-gray-300 bg-white px-3 text-base"
+                >
+                  <option value="">Selecione a conta</option>
+                  {contas.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.banco && c.banco !== c.nome ? `${c.nome} (${c.banco})` : c.nome}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             {erroPago && <p className="text-xs text-red-600 mb-3">{erroPago}</p>}
             <button
               type="button"
-              disabled={!dataPagamento || !formaPagamento || marcarPago.isPending}
+              disabled={!dataPagamento || !formaPagamento || faltaConta || marcarPago.isPending}
               onClick={() => marcarPago.mutate()}
               className="w-full cursor-pointer rounded-xl bg-green-600 py-3 text-sm font-semibold text-white disabled:opacity-50"
             >

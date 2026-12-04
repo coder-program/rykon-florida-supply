@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
-import { ContaBancariaSelect, comConta } from './ContaBancariaSelect'
+import { ContaBancariaSelect, comConta, useFaltaConta } from './ContaBancariaSelect'
 import { FORMA_PAGAMENTO_LABEL, FORMAS_PAGAMENTO, formatBRL, hojeISO } from '../lib/utils'
 import { Modal } from './ui/Modal'
 import { Button } from './ui/Button'
@@ -38,6 +38,7 @@ export function RegistrarPagamentoModal({
   const [valor, setValor] = useState<number | ''>('')
   const [forma, setForma] = useState(() => formaInicial(pedido))
   const [conta, setConta] = useState('')
+  const faltaConta = useFaltaConta(conta)
   const [pedidoAtual, setPedidoAtual] = useState(pedido?.id)
   // Trocou de pedido com o modal montado: recomeça pela forma do novo pedido
   if (pedido?.id !== pedidoAtual) {
@@ -122,7 +123,7 @@ export function RegistrarPagamentoModal({
             </option>
           ))}
         </Select>
-        <ContaBancariaSelect value={conta} onChange={setConta} />
+        <ContaBancariaSelect value={conta} onChange={setConta} obrigatoria />
         <label className="flex items-center gap-2 text-sm text-gray-700">
           <input
             type="checkbox"
@@ -148,7 +149,10 @@ export function RegistrarPagamentoModal({
           <Button type="button" variant="secondary" onClick={fechar}>
             Cancelar
           </Button>
-          <Button type="submit" disabled={registrar.isPending || !data || !forma || valorInvalido}>
+          <Button
+            type="submit"
+            disabled={registrar.isPending || !data || !forma || valorInvalido || faltaConta}
+          >
             {registrar.isPending
               ? 'Salvando...'
               : parcial
