@@ -225,7 +225,9 @@ export function ContaPage() {
                   <input
                     type="email"
                     value={form.email}
-                    onChange={(e) => setForm((atual) => ({ ...atual, email: e.target.value }))}
+                    onChange={(e) =>
+                      setForm((atual) => ({ ...atual, email: e.target.value.toLowerCase() }))
+                    }
                     className="h-12 w-full rounded-2xl border border-gray-200 bg-gray-50 px-4 text-sm outline-none focus:border-emerald-400 focus:bg-white"
                   />
                 </label>

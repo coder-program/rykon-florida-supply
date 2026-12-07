@@ -697,7 +697,7 @@ export function UsuariosPage() {
               type="email"
               value={form.email}
               maxLength={255}
-              onChange={(e) => set('email', e.target.value)}
+              onChange={(e) => set('email', e.target.value.toLowerCase())}
               error={formErros.email}
               required
             />

@@ -35,6 +35,11 @@ function isValidCpf(digits: string) {
   return calc(9) === Number(digits[9]) && calc(10) === Number(digits[10]);
 }
 
+// O login compara o e-mail exato: guarda sempre minúsculo
+function EmailMinusculo() {
+  return Transform(({ value }) => (typeof value === 'string' ? value.trim().toLowerCase() : value));
+}
+
 function Trimmed() {
   return Transform(({ value }) => (typeof value === 'string' ? value.trim() : value));
 }
@@ -72,7 +77,7 @@ export class CreateUsuarioDto {
   })
   nome: string;
 
-  @Trimmed()
+  @EmailMinusculo()
   @IsEmail()
   email: string;
 
@@ -129,7 +134,7 @@ export class UpdateUsuarioDto {
   nome?: string;
 
   @IsOptional()
-  @Trimmed()
+  @EmailMinusculo()
   @IsEmail()
   email?: string;
 

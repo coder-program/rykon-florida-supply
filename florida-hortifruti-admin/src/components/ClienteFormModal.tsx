@@ -354,7 +354,7 @@ function FormularioCliente({ cliente, onClose, onSalvo }: ClienteFormModalProps)
             type="email"
             value={form.email}
             maxLength={255}
-            onChange={(e) => set('email', e.target.value)}
+            onChange={(e) => set('email', e.target.value.toLowerCase())}
           />
           <Input
             label="Responsável pelo Contato"

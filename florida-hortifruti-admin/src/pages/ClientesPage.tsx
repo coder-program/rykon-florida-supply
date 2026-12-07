@@ -616,7 +616,7 @@ export function ClientesPage() {
                     label="E-mail de login"
                     type="email"
                     value={emailConvite}
-                    onChange={(e) => setEmailConvite(e.target.value)}
+                    onChange={(e) => setEmailConvite(e.target.value.toLowerCase())}
                     placeholder="cliente@empresa.com"
                   />
                   <Button

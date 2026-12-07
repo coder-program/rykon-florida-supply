@@ -70,12 +70,12 @@ function Trimmed() {
   return Transform(({ value }) => (typeof value === 'string' ? value.trim() : value));
 }
 
-// E-mail é opcional: campo vazio vira null (o @IsOptional só ignora null/undefined, não "").
+// E-mail sempre minúsculo (o login compara exato). Opcional: campo vazio vira null (o @IsOptional só ignora null/undefined, não "").
 function EmailOpcional() {
   return Transform(({ value }) => {
     if (typeof value !== 'string') return value;
     const trimmed = value.trim();
-    return trimmed === '' ? null : trimmed;
+    return trimmed === '' ? null : trimmed.toLowerCase();
   });
 }
 
