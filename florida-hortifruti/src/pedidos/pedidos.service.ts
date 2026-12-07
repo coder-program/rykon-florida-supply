@@ -208,15 +208,18 @@ export class PedidosService implements OnApplicationBootstrap {
       .findMany({
         where,
         ...(paginar ? { skip: (pagina - 1) * porPagina, take: porPagina } : {}),
+        // Só o que as listas mostram: itens, etiqueta e comprovante vêm no detalhe (findOne)
         include: {
-          cliente: true,
-          vendedor: true,
-          entregador: { select: { id: true, nome: true } },
-          itens: {
-            include: { produto: true, lote: { select: { numero: true, dataEntrada: true } } },
+          cliente: {
+            select: {
+              id: true,
+              razaoSocialOuNome: true,
+              nomeFantasia: true,
+              revendedorId: true,
+            },
           },
-          etiqueta: true,
-          comprovanteEntrega: true,
+          vendedor: { select: { id: true, nome: true, papel: true } },
+          entregador: { select: { id: true, nome: true } },
           // Saldo em aberto no detalhe do pedido (registrar pagamento)
           pagamentos: { select: { valor: true, data: true }, orderBy: { data: 'asc' } },
           solicitacoesAlteracao: {
@@ -241,7 +244,7 @@ export class PedidosService implements OnApplicationBootstrap {
       where: { id },
       include: {
         cliente: true,
-        vendedor: true,
+        vendedor: { select: { id: true, nome: true, papel: true } },
         entregador: { select: { id: true, nome: true } },
         itens: {
           include: {
@@ -898,7 +901,7 @@ export class PedidosService implements OnApplicationBootstrap {
         include: {
           itens: { include: { produto: true } },
           cliente: true,
-          vendedor: true,
+          vendedor: { select: { id: true, nome: true, papel: true } },
           etiqueta: true,
         },
       });

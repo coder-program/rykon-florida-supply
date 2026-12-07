@@ -371,6 +371,10 @@ model Pedido {
   comissao              ComissaoPedido?
 
   @@index([entregadorId, status])
+  // Lista de pedidos: ordena pela data e filtra por status/vendedor
+  @@index([data, criadoEm])
+  @@index([status, data])
+  @@index([vendedorId, data])
   @@map("pedidos")
 }
 
