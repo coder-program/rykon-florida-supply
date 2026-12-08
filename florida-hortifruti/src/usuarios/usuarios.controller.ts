@@ -1,4 +1,14 @@
-import { Controller, Get, Post, Put, Delete, Param, Body, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Put,
+  Delete,
+  Param,
+  Body,
+  Request,
+  UseGuards,
+} from '@nestjs/common';
 import { PapelUsuario } from '@prisma/client';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
@@ -14,8 +24,8 @@ export class UsuariosController {
   constructor(private usuariosService: UsuariosService) {}
 
   @Post()
-  create(@Body() dto: CreateUsuarioDto) {
-    return this.usuariosService.create(dto);
+  create(@Body() dto: CreateUsuarioDto, @Request() req: any) {
+    return this.usuariosService.create(dto, req.user);
   }
 
   // Tela de pedidos (atribuir entregador): só id/nome, sem CPF e endereço
@@ -43,8 +53,8 @@ export class UsuariosController {
   }
 
   @Put(':id')
-  update(@Param('id') id: string, @Body() dto: UpdateUsuarioDto) {
-    return this.usuariosService.update(id, dto);
+  update(@Param('id') id: string, @Body() dto: UpdateUsuarioDto, @Request() req: any) {
+    return this.usuariosService.update(id, dto, req.user);
   }
 
   @Delete(':id')

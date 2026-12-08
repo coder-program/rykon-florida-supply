@@ -405,6 +405,7 @@ describe('PedidosService', () => {
         throw new Error('Sem estoque');
       }
     });
+    prisma.loja.findMany.mockResolvedValue([{ id: 'l1' }]);
     await service.onApplicationBootstrap();
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
     expect(estoque.baixarLoteEmTx).toHaveBeenCalledTimes(1);

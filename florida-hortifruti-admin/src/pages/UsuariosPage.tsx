@@ -12,6 +12,8 @@ import { Input, Select } from '../components/ui/Input'
 import { Badge } from '../components/ui/Badge'
 import { Paginacao } from '../components/ui/Paginacao'
 import { usePaginado } from '../lib/usePaginado'
+import { useMinhasLojas } from '../components/layout/SeletorLoja'
+import { TODAS_AS_LOJAS, lojaEscolhida } from '../lib/loja'
 
 const PAPEL_COLOR: Record<string, string> = {
   ADMINISTRADOR: 'bg-purple-100 text-purple-700',
@@ -45,6 +47,8 @@ const EMPTY = {
   papel: 'VENDEDOR',
   tambemMotorista: false,
   representante: false,
+  // Lojas em que trabalha (só aparece com mais de uma loja)
+  lojaIds: [] as string[],
   cpf: '',
   dataNascimento: '',
   telefone: '',
@@ -91,9 +95,11 @@ type Usuario = {
   ativo: boolean
   criadoEm: string
   enderecos?: Endereco[]
+  lojas?: { loja: { id: string; nome: string } }[]
 }
 
 type FormErros = {
+  lojas?: string
   nome?: string
   email?: string
   cpf?: string
@@ -236,6 +242,9 @@ export function UsuariosPage() {
   const [editando, setEditando] = useState<Usuario | null>(null)
   const [form, setForm] = useState<any>(EMPTY)
   const [formErros, setFormErros] = useState<FormErros>({})
+  const minhasLojas = useMinhasLojas()
+  // Administrador acessa todas as lojas; os outros perfis marcam onde trabalham
+  const escolheLojas = minhasLojas.length > 1 && form.papel !== 'ADMINISTRADOR'
   const [erroApiSalvar, setErroApiSalvar] = useState('')
 
   const {
@@ -320,7 +329,14 @@ export function UsuariosPage() {
   }
 
   function abrirNovo() {
-    setForm({ ...EMPTY, endereco: { ...EMPTY.endereco } })
+    // Usuário novo já vem marcado na loja aberta no painel
+    const atual = lojaEscolhida()
+    const lojaInicial = atual && atual !== TODAS_AS_LOJAS ? atual : minhasLojas[0]?.id
+    setForm({
+      ...EMPTY,
+      lojaIds: lojaInicial ? [lojaInicial] : [],
+      endereco: { ...EMPTY.endereco },
+    })
     setEditando(null)
     setFormErros({})
     setErroApiSalvar('')
@@ -335,6 +351,7 @@ export function UsuariosPage() {
       papel: perfilDoUsuario(usuario),
       tambemMotorista: !!usuario.tambemMotorista,
       representante: !!usuario.representante,
+      lojaIds: (usuario.lojas ?? []).map((v) => v.loja.id),
       senha: '',
       cpf: formatarCpf(usuario.cpf ?? ''),
       dataNascimento: formatDateInput(usuario.dataNascimento),
@@ -626,6 +643,12 @@ export function UsuariosPage() {
           onSubmit={(e) => {
             e.preventDefault()
             const erros = validarUsuarioForm(form)
+            if (
+              escolheLojas &&
+              !form.lojaIds.some((id: string) => minhasLojas.some((l) => l.id === id))
+            ) {
+              erros.lojas = 'Marque pelo menos uma loja'
+            }
             setFormErros(erros)
             if (Object.keys(erros).length > 0) return
 
@@ -645,6 +668,12 @@ export function UsuariosPage() {
               whatsapp: form.whatsapp.trim() || undefined,
             }
             if (form.senha) payload.senha = form.senha
+            // Só as lojas que quem edita gerencia; as outras do usuário a API mantém
+            if (escolheLojas) {
+              payload.lojaIds = form.lojaIds.filter((id: string) =>
+                minhasLojas.some((l) => l.id === id),
+              )
+            }
 
             const endereco = form.endereco
             const temAlgumEndereco = [
@@ -733,6 +762,35 @@ export function UsuariosPage() {
                 />
                 Representante comercial (recebe comissão sobre as vendas)
               </label>
+            )}
+            {escolheLojas && (
+              <fieldset className="sm:col-span-2">
+                <legend className="mb-1 text-xs font-medium text-gray-700">
+                  Lojas em que trabalha *
+                </legend>
+                <div className="flex flex-wrap gap-x-4 gap-y-2">
+                  {minhasLojas.map((l) => (
+                    <label key={l.id} className="flex items-center gap-2 text-sm text-gray-700">
+                      <input
+                        type="checkbox"
+                        checked={form.lojaIds.includes(l.id)}
+                        onChange={(e) => {
+                          setFormErros((prev) => ({ ...prev, lojas: undefined }))
+                          set(
+                            'lojaIds',
+                            e.target.checked
+                              ? [...form.lojaIds, l.id]
+                              : form.lojaIds.filter((id: string) => id !== l.id),
+                          )
+                        }}
+                        className="h-4 w-4 accent-green-600"
+                      />
+                      {l.nome}
+                    </label>
+                  ))}
+                </div>
+                {formErros.lojas && <p className="mt-1 text-xs text-red-600">{formErros.lojas}</p>}
+              </fieldset>
             )}
             <Input
               label="CPF"

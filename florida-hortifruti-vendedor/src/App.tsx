@@ -13,6 +13,7 @@ import { EstoquePage } from './pages/EstoquePage'
 import { ContatosPage } from './pages/ContatosPage'
 import { ROUTER_BASENAME } from './lib/session'
 import { PageTransition } from './components/PageTransition'
+import { BarraLoja } from './components/BarraLoja'
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 30_000 } },
@@ -20,7 +21,14 @@ const queryClient = new QueryClient({
 
 function PrivateRoute({ children }: { children: ReactNode }) {
   const { usuario } = useAuth()
-  return usuario ? <>{children}</> : <Navigate to="/login" replace />
+  return usuario ? (
+    <>
+      <BarraLoja />
+      {children}
+    </>
+  ) : (
+    <Navigate to="/login" replace />
+  )
 }
 
 function AppRoutes() {

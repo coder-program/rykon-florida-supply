@@ -1,6 +1,6 @@
 import type { AxiosInstance, InternalAxiosRequestConfig } from 'axios'
 
-export type Chamada = { metodo: string; url: string; data: any; params: any }
+export type Chamada = { metodo: string; url: string; data: any; params: any; headers?: any }
 type Resposta = unknown | ((c: Chamada) => unknown)
 
 /** Erro como o da API (status + mensagem), para responder numa rota */
@@ -32,7 +32,7 @@ export function apiFalsa(api: AxiosInstance) {
         // corpo que não é JSON (FormData, texto)
       }
     }
-    const chamada = { metodo, url, data, params: config.params }
+    const chamada = { metodo, url, data, params: config.params, headers: config.headers }
     chamadas.push(chamada)
 
     const rota = [...rotas].reverse().find(([re, m]) => m === metodo && re.test(url))

@@ -1,5 +1,6 @@
 import axios from 'axios'
 import { encerrarSessao, TOKEN_KEY, appUrl, caminhoAtual } from './session'
+import { lojaEscolhida } from './loja'
 
 const baseURL = import.meta.env.VITE_API_URL ?? '/api'
 const isAbsoluteBaseUrl = /^https?:\/\//i.test(baseURL)
@@ -24,6 +25,9 @@ export function resolveAssetUrl(path: string | null | undefined) {
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem(TOKEN_KEY)
   if (token) config.headers.Authorization = `Bearer ${token}`
+  // A lista de lojas vai sem loja: é ela que corrige uma escolha que não vale mais
+  const loja = lojaEscolhida()
+  if (loja && !config.url?.startsWith('/lojas/minhas')) config.headers['x-loja-id'] = loja
   return config
 })
 

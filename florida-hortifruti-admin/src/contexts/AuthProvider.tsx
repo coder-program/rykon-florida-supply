@@ -9,6 +9,7 @@ import {
   USUARIO_KEY,
   usuarioSalvo,
 } from '../lib/session'
+import { escolherLoja } from '../lib/loja'
 import { AuthContext } from './auth-context'
 
 interface Usuario {
@@ -26,12 +27,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!PAPEIS_DO_APP.includes(data.usuario?.papel)) throw new Error(MENSAGEM_APP_ERRADO)
     localStorage.setItem(TOKEN_KEY, data.access_token)
     localStorage.setItem(USUARIO_KEY, JSON.stringify(data.usuario))
+    // Cada login começa na primeira loja do usuário (a escolha anterior pode ser de outra pessoa)
+    escolherLoja(null)
     setUsuario(data.usuario)
   }, [])
 
   const logout = useCallback(() => {
     localStorage.removeItem(TOKEN_KEY)
     localStorage.removeItem(USUARIO_KEY)
+    escolherLoja(null)
     setUsuario(null)
   }, [])
 

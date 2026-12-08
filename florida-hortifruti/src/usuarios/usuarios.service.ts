@@ -1,3 +1,5 @@
+import { lojaDaGravacao } from '../common/loja-contexto';
+import { limparCacheLojas, lojasDoUsuario } from '../common/loja.interceptor';
 import {
   BadRequestException,
   Injectable,
@@ -25,7 +27,11 @@ const usuarioSelect = {
   representante: true,
   ativo: true,
   criadoEm: true,
+  lojas: { select: { loja: { select: { id: true, nome: true } } } },
 } satisfies Prisma.UsuarioSelect;
+
+// Quem está cadastrando/editando (para saber de quais lojas pode dar acesso)
+type Responsavel = { id: string; papel: string };
 
 @Injectable()
 export class UsuariosService {
@@ -132,7 +138,16 @@ export class UsuariosService {
     }
   }
 
-  async create(dto: CreateUsuarioDto) {
+  // Lojas pedidas precisam estar entre as que o responsável acessa
+  private async lojasPermitidas(pedidas: string[] | undefined, quem?: Responsavel) {
+    if (!pedidas) return [lojaDaGravacao()];
+    const dele = quem ? await lojasDoUsuario(this.prisma, quem.id, quem.papel) : [];
+    const fora = pedidas.filter((id) => !dele.includes(id));
+    if (fora.length) throw new BadRequestException('Loja inválida ou sem acesso');
+    return [...new Set(pedidas)];
+  }
+
+  async create(dto: CreateUsuarioDto, quem?: Responsavel) {
     if (dto.papel === PapelUsuario.CLIENTE) {
       throw new BadRequestException('Acesso de cliente é criado pelo convite em Clientes');
     }
@@ -140,8 +155,9 @@ export class UsuariosService {
     if (existe) throw new ConflictException('E-mail já cadastrado');
 
     const senhaHash = await bcrypt.hash(dto.senha, 10);
-    const { endereco, ...dados } = dto as any;
+    const { endereco, lojaIds, ...dados } = dto as any;
     delete dados.senha;
+    const lojas = await this.lojasPermitidas(lojaIds, quem);
 
     this.validarPerfilOperacionalCompleto(dto.papel, dados, endereco ?? null);
     // "Também é motorista" só vale para revendedor
@@ -157,6 +173,8 @@ export class UsuariosService {
           telefone: dados.telefone ?? null,
           whatsapp: dados.whatsapp ?? null,
           senhaHash,
+          // Sem escolha, começa com acesso à loja em que foi cadastrado
+          lojas: { create: lojas.map((lojaId) => ({ lojaId })) },
         },
         select: usuarioSelect,
       });
@@ -226,9 +244,10 @@ export class UsuariosService {
     return { ...usuario, enderecos };
   }
 
-  async update(id: string, dto: UpdateUsuarioDto) {
+  async update(id: string, dto: UpdateUsuarioDto, quem?: Responsavel) {
     const atual = await this.findOne(id);
-    const { endereco, ...dados } = dto as any;
+    const { endereco, lojaIds, ...dados } = dto as any;
+    const novasLojas = lojaIds !== undefined ? await this.lojasPermitidas(lojaIds, quem) : null;
 
     if (dto.senha) {
       dados.senhaHash = await bcrypt.hash(dto.senha, 10);
@@ -287,6 +306,17 @@ export class UsuariosService {
 
     if (endereco) {
       await this.salvarEnderecoUsuario(usuarioAtualizado.id, endereco);
+    }
+    if (novasLojas) {
+      // Troca só as lojas que o responsável gerencia; as demais do usuário ficam
+      const dele = await lojasDoUsuario(this.prisma, quem!.id, quem!.papel);
+      await this.prisma.$transaction([
+        this.prisma.usuarioLoja.deleteMany({ where: { usuarioId: id, lojaId: { in: dele } } }),
+        this.prisma.usuarioLoja.createMany({
+          data: novasLojas.map((lojaId) => ({ usuarioId: id, lojaId })),
+        }),
+      ]);
+      limparCacheLojas(id);
     }
 
     return this.findOne(usuarioAtualizado.id);

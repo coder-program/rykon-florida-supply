@@ -5,6 +5,13 @@ const prisma = new PrismaClient();
 
 async function main() {
   const senhaHash = await bcrypt.hash('admin123', 10);
+  // Mesmo id da migration multi_loja (o seed usa o PrismaClient puro, sem o filtro de loja)
+  const loja = await prisma.loja.upsert({
+    where: { id: '00000000-0000-0000-0000-000000000001' },
+    update: {},
+    create: { id: '00000000-0000-0000-0000-000000000001', nome: 'Loja 1' },
+  });
+  const lojaId = loja.id;
 
   const admin = await prisma.usuario.upsert({
     where: { email: 'admin@floridahortifruti.com.br' },
@@ -30,11 +37,15 @@ async function main() {
     },
   });
   console.log('Usuário motorista criado:', motorista.email, '(senha: admin123)');
+  await prisma.usuarioLoja.createMany({
+    data: [admin, motorista].map((u) => ({ usuarioId: u.id, lojaId })),
+    skipDuplicates: true,
+  });
 
   const morango = await prisma.categoria.upsert({
-    where: { nome: 'Morango' },
+    where: { lojaId_nome: { lojaId, nome: 'Morango' } },
     update: {},
-    create: { nome: 'Morango' },
+    create: { lojaId, nome: 'Morango' },
   });
 
   await prisma.produto.createMany({
@@ -43,6 +54,7 @@ async function main() {
         codigoInterno: 'B2',
         nome: 'Caixa de Morango B2',
         unidadeVenda: 'CAIXA',
+        lojaId,
         categoriaId: morango.id,
         precoSugerido: 23.0,
         custo: 15.0,
@@ -51,6 +63,7 @@ async function main() {
         codigoInterno: 'B3',
         nome: 'Caixa de Morango B3',
         unidadeVenda: 'CAIXA',
+        lojaId,
         categoriaId: morango.id,
         precoSugerido: 21.0,
         custo: 13.5,
@@ -59,6 +72,7 @@ async function main() {
         codigoInterno: 'B3H',
         nome: 'Caixa de Morango B3 Hidropônico',
         unidadeVenda: 'CAIXA',
+        lojaId,
         categoriaId: morango.id,
         precoSugerido: 25.0,
         custo: 17.0,
@@ -67,6 +81,7 @@ async function main() {
         codigoInterno: 'PREM',
         nome: 'Morango Premium',
         unidadeVenda: 'CAIXA',
+        lojaId,
         categoriaId: morango.id,
         precoSugerido: 30.0,
         custo: 20.0,

@@ -1,3 +1,4 @@
+import { semLoja } from '../common/loja-contexto';
 import { Body, Controller, Post, HttpCode } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
@@ -16,6 +17,7 @@ export class AuthController {
   @Post('definir-senha')
   @HttpCode(200)
   definirSenha(@Body() dto: DefinirSenhaDto) {
-    return this.authService.definirSenha(dto.token, dto.senha);
+    // Sem login: o token do convite identifica o cliente (de qualquer loja)
+    return semLoja(() => this.authService.definirSenha(dto.token, dto.senha));
   }
 }

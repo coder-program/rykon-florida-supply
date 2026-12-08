@@ -1,3 +1,4 @@
+import { escolherLoja } from './loja'
 // Os 4 sistemas podem rodar no mesmo domínio (app.floridahortifruti.com.br/<perfil>),
 // então o login de cada um fica guardado com um nome próprio.
 const PREFIXO = 'fh-motorista'
@@ -51,6 +52,7 @@ export function encerrarSessao() {
   }
   localStorage.removeItem(TOKEN_KEY)
   localStorage.removeItem(USUARIO_KEY)
+  escolherLoja(null)
 }
 
 /** Usuário salvo só vale se o perfil for deste app; senão a sessão é descartada */

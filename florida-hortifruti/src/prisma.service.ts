@@ -1,5 +1,6 @@
 import { Injectable, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
+import { aplicarLoja } from './common/loja-contexto';
 
 // Serviço único do Prisma, injetado em todos os módulos que precisam de banco.
 @Injectable()
@@ -40,6 +41,8 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     super();
 
     this.$use(async (params, next) => {
+      // Filtro e preenchimento da loja da requisição (isolamento entre lojas)
+      aplicarLoja(params);
       const maxRetries = Number(process.env.PRISMA_RETRY_MAX ?? 3);
       const baseDelayMs = Number(process.env.PRISMA_RETRY_DELAY_MS ?? 500);
       const isReadQuery = this.retryableReadActions.has(params.action);

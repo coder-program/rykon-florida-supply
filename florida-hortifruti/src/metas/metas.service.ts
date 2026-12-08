@@ -1,3 +1,4 @@
+import { lojaDaGravacao } from '../common/loja-contexto';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { PapelUsuario } from '@prisma/client';
 import { PrismaService } from '../prisma.service';
@@ -271,7 +272,7 @@ export class MetasService {
   async marcarDiaSemMeta(dto: MarcarDiaSemMetaDto) {
     const data = paraColunaData(dto.data);
     await this.prisma.metaDiaSemMeta.upsert({
-      where: { data },
+      where: { lojaId_data: { lojaId: lojaDaGravacao(), data } },
       update: { motivo: dto.motivo ?? null },
       create: { data, motivo: dto.motivo ?? null },
     });
@@ -291,7 +292,7 @@ export class MetasService {
     const dados = { batida, valor, motivo: dto.motivo.trim(), criadoPorId: usuarioId };
     await this.prisma.$transaction([
       this.prisma.metaAbatimento.upsert({
-        where: { data },
+        where: { lojaId_data: { lojaId: lojaDaGravacao(), data } },
         update: dados,
         create: { data, ...dados },
       }),

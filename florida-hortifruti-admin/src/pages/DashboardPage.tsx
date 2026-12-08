@@ -18,6 +18,7 @@ import {
 } from 'lucide-react'
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts'
 import { api } from '../lib/api'
+import { ComparativoLojas } from '../components/ComparativoLojas'
 import { formatBRL, STATUS_PEDIDO_LABEL } from '../lib/utils'
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card'
 import { LucroPorLote } from '../components/LucroPorLote'
@@ -544,6 +545,7 @@ export function DashboardPage() {
       )}
 
       <div className={aba === 'geral' ? 'space-y-6 p-4 md:p-6' : 'hidden'}>
+        <ComparativoLojas inicio={datas.dataInicio} fim={datas.dataFim} />
         {(zerados > 0 || vencidos > 0 || devolucoesGerais.pendentes > 0) && (
           <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
             {zerados > 0 && (

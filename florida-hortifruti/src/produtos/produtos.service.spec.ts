@@ -52,6 +52,7 @@ describe('ProdutosService', () => {
     prisma.produto.findUnique.mockImplementation(async ({ where }: any) =>
       where.id ? { id: 'p', codigoInterno: 'A1', precoSugerido: 10 } : { id: 'outro' },
     );
+    prisma.produto.findFirst.mockResolvedValue({ id: 'outro' });
     await expect(service.update('p', { codigoInterno: 'B2' }, 'u')).rejects.toBeInstanceOf(
       ConflictException,
     );
@@ -59,6 +60,7 @@ describe('ProdutosService', () => {
     prisma.produto.findUnique.mockImplementation(async ({ where }: any) =>
       where.id ? { id: 'p', codigoInterno: 'A1', precoSugerido: 10 } : null,
     );
+    prisma.produto.findFirst.mockResolvedValue(null);
     prisma.produto.update.mockReturnValue('atualizado');
     expect(await service.update('p', { codigoInterno: 'B2' }, 'u')).toBe('atualizado');
     expect(prisma.historicoPreco.create).not.toHaveBeenCalled();
@@ -85,14 +87,16 @@ describe('ProdutosService', () => {
 
   it('categorias', async () => {
     await service.listarCategorias();
-    prisma.categoria.findUnique.mockResolvedValue({ id: 'c' });
+    prisma.categoria.findFirst.mockResolvedValue({ id: 'c' });
     await expect(service.criarCategoria(' Frutas ')).rejects.toThrow('Já existe uma categoria');
+    prisma.categoria.findUnique.mockResolvedValue({ id: 'c' });
     await service.atualizarCategoria('c', ' Legumes ');
     expect(prisma.categoria.update.mock.calls[0][0].data).toEqual({ nome: 'Legumes' });
 
-    prisma.categoria.findUnique.mockResolvedValue(null);
+    prisma.categoria.findFirst.mockResolvedValue(null);
     await service.criarCategoria(' Frutas ');
     expect(prisma.categoria.create.mock.calls[0][0].data).toEqual({ nome: 'Frutas' });
+    prisma.categoria.findUnique.mockResolvedValue(null);
     await expect(service.atualizarCategoria('c', 'x')).rejects.toThrow('Categoria não encontrada');
   });
 

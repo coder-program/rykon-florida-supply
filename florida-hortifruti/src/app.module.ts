@@ -1,4 +1,7 @@
 import { Module } from '@nestjs/common';
+import { APP_INTERCEPTOR } from '@nestjs/core';
+import { LojaInterceptor } from './common/loja.interceptor';
+import { PrismaService } from './prisma.service';
 import { ConfigModule } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
 import { AuthModule } from './auth/auth.module';
@@ -21,6 +24,7 @@ import { InvestimentosModule } from './investimentos/investimentos.module';
 import { EntregasModule } from './entregas/entregas.module';
 import { ComissoesModule } from './comissoes/comissoes.module';
 import { ContasPagarModule } from './contas-pagar/contas-pagar.module';
+import { LojasModule } from './lojas/lojas.module';
 
 @Module({
   imports: [
@@ -46,6 +50,9 @@ import { ContasPagarModule } from './contas-pagar/contas-pagar.module';
     EntregasModule,
     ComissoesModule,
     ContasPagarModule,
+    LojasModule,
   ],
+  // Loja de cada requisição (isolamento entre lojas)
+  providers: [PrismaService, { provide: APP_INTERCEPTOR, useClass: LojaInterceptor }],
 })
 export class AppModule {}

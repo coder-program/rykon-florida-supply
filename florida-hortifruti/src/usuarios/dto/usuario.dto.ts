@@ -1,5 +1,7 @@
 import { Transform, Type } from 'class-transformer';
 import {
+  ArrayMinSize,
+  IsArray,
   IsString,
   IsEmail,
   IsEnum,
@@ -117,6 +119,13 @@ export class CreateUsuarioDto {
   @IsBoolean()
   representante?: boolean;
 
+  // Lojas em que trabalha (a equipe circula entre as lojas); sem o campo, a loja atual
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1, { message: 'Escolha pelo menos uma loja' })
+  @IsString({ each: true })
+  lojaIds?: string[];
+
   @IsOptional()
   @ValidateNested()
   @Type(() => CreateEnderecoUsuarioDto)
@@ -175,6 +184,13 @@ export class UpdateUsuarioDto {
   @IsOptional()
   @IsBoolean()
   representante?: boolean;
+
+  // Lojas em que trabalha (a equipe circula entre as lojas); sem o campo, a loja atual
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1, { message: 'Escolha pelo menos uma loja' })
+  @IsString({ each: true })
+  lojaIds?: string[];
 
   @IsOptional()
   @ValidateNested()

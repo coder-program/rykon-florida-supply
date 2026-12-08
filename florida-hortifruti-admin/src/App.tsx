@@ -16,6 +16,7 @@ import { FornecedoresPage } from './pages/FornecedoresPage'
 import { MetasPage } from './pages/MetasPage'
 import { RelatoriosPage } from './pages/RelatoriosPage'
 import { UsuariosPage } from './pages/UsuariosPage'
+import { LojasPage } from './pages/LojasPage'
 import { EtiquetaPage } from './pages/EtiquetaPage'
 import { FinanceiroPage } from './pages/FinanceiroPage'
 import { SolicitacoesAlteracaoPage } from './pages/SolicitacoesAlteracaoPage'
@@ -36,6 +37,13 @@ function SomenteFinanceiroRoute({ children }: { children: ReactNode }) {
 }
 
 // Comissões: só administrador e administrativo/financeiro (nem o supervisor)
+// Cadastro de lojas: só o administrador
+function SomenteAdminRoute({ children }: { children: ReactNode }) {
+  const { usuario } = useAuth()
+  if (usuario?.papel !== 'ADMINISTRADOR') return <Navigate to="/" replace />
+  return <>{children}</>
+}
+
 function SomenteComissoesRoute({ children }: { children: ReactNode }) {
   const { usuario } = useAuth()
   if (!veComissoes(usuario?.papel)) return <Navigate to="/" replace />
@@ -82,6 +90,14 @@ export default function App() {
                     <SomenteFinanceiroRoute>
                       <UsuariosPage />
                     </SomenteFinanceiroRoute>
+                  }
+                />
+                <Route
+                  path="/lojas"
+                  element={
+                    <SomenteAdminRoute>
+                      <LojasPage />
+                    </SomenteAdminRoute>
                   }
                 />
                 {/* Comissões virou aba do Financeiro; o endereço antigo continua funcionando */}

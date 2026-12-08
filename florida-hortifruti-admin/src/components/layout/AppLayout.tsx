@@ -4,12 +4,14 @@ import { Menu } from 'lucide-react'
 import { useAuth } from '../../contexts/useAuth'
 import { Sidebar } from './Sidebar'
 import { PageTransition } from '../PageTransition'
+import { AvisoTodasAsLojas, useLojaValida } from './SeletorLoja'
 import logo from '../../assets/logo.png'
 
 export function AppLayout() {
   const { usuario } = useAuth()
   const { pathname, search } = useLocation()
   const [menuAberto, setMenuAberto] = useState(false)
+  useLojaValida()
 
   if (!usuario) {
     const destino = `${pathname}${search}`
@@ -35,6 +37,7 @@ export function AppLayout() {
           </span>
           <span className="truncate text-sm font-semibold">Florida Supply</span>
         </header>
+        <AvisoTodasAsLojas />
         <main className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto pb-[env(safe-area-inset-bottom)]">
           <PageTransition>
             <Outlet />

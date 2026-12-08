@@ -73,7 +73,7 @@ export class ProdutosService {
     const produto = await this.findOne(id);
 
     if (dto.codigoInterno && dto.codigoInterno !== produto.codigoInterno) {
-      const existe = await this.prisma.produto.findUnique({
+      const existe = await this.prisma.produto.findFirst({
         where: { codigoInterno: dto.codigoInterno },
       });
       if (existe) throw new ConflictException('Já existe um produto com este código interno');
@@ -126,7 +126,7 @@ export class ProdutosService {
   }
 
   async criarCategoria(nome: string) {
-    const existe = await this.prisma.categoria.findUnique({ where: { nome: nome.trim() } });
+    const existe = await this.prisma.categoria.findFirst({ where: { nome: nome.trim() } });
     if (existe) throw new ConflictException('Já existe uma categoria com este nome');
     return this.prisma.categoria.create({ data: { nome: nome.trim() } });
   }

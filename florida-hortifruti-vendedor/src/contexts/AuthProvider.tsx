@@ -1,3 +1,4 @@
+import { escolherLoja } from '../lib/loja'
 import { useCallback, useState } from 'react'
 import type { ReactNode } from 'react'
 import { api } from '../lib/api'
@@ -27,6 +28,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!PAPEIS_DO_APP.includes(data.usuario?.papel)) throw new Error(MENSAGEM_APP_ERRADO)
     localStorage.setItem(TOKEN_KEY, data.access_token)
     localStorage.setItem(USUARIO_KEY, JSON.stringify(data.usuario))
+    // Cada login começa na primeira loja da pessoa
+    escolherLoja(null)
     setUsuario(data.usuario)
   }, [])
 

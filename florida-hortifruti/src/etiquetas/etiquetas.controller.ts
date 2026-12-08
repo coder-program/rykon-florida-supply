@@ -1,3 +1,4 @@
+import { semLoja } from '../common/loja-contexto';
 import { Controller, Get, Post, Param, UseGuards } from '@nestjs/common';
 import { PapelUsuario } from '@prisma/client';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -46,12 +47,13 @@ export class EtiquetasController {
   // Rota PÚBLICA: rastreio do pedido pelo link enviado ao cliente no WhatsApp
   @Get('p/:token/rastreio')
   rastreio(@Param('token') token: string) {
-    return this.etiquetasService.rastreio(token);
+    // Sem login: o token secreto identifica o pedido (de qualquer loja)
+    return semLoja(() => this.etiquetasService.rastreio(token));
   }
 
   // Rota PÚBLICA — é para onde o QR Code aponta, sem necessidade de login (item 34.2)
   @Get('p/:token')
   paginaPublica(@Param('token') token: string) {
-    return this.etiquetasService.buscarPorToken(token);
+    return semLoja(() => this.etiquetasService.buscarPorToken(token));
   }
 }

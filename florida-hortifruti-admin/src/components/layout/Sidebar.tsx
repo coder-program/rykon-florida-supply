@@ -21,6 +21,7 @@ import {
   PiggyBank,
   MapPinned,
   PhoneCall,
+  Store,
   X,
 } from 'lucide-react'
 import { useAuth } from '../../contexts/useAuth'
@@ -28,6 +29,7 @@ import { cn } from '../../lib/utils'
 import { api } from '../../lib/api'
 import { rotasPermitidas, veComissoes } from '../../lib/permissoes'
 import logo from '../../assets/logo.png'
+import { SeletorLoja } from './SeletorLoja'
 
 // App do motorista (mesmo domínio, em /motorista); o supervisor usa para as entregas dele
 const URL_APP_ENTREGAS = import.meta.env.VITE_MOTORISTA_URL ?? '/motorista/'
@@ -49,6 +51,7 @@ const navItems = [
   { to: '/investimentos', icon: PiggyBank, label: 'Investimentos' },
   { to: '/relatorios', icon: BarChart3, label: 'Relatórios' },
   { to: '/usuarios', icon: UserCog, label: 'Usuários' },
+  { to: '/lojas', icon: Store, label: 'Lojas' },
 ]
 
 // Abas do Financeiro (submenu). Só administrador e administrativo/financeiro veem as abas;
@@ -65,6 +68,8 @@ const ABAS_FINANCEIRO = [
 
 // Só administrador e administrativo/financeiro
 const SO_FINANCEIRO = ['/usuarios', '/investimentos']
+// Cadastro de lojas: só o administrador
+const SO_ADMIN = ['/lojas']
 
 const PEDIDOS_VISTOS_STORAGE_KEY = 'admin-menu-pedidos-vistos-em'
 
@@ -155,15 +160,18 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
             <X className="h-5 w-5" />
           </button>
         </div>
+        <SeletorLoja />
 
         <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
           {navItems
             .filter((item) =>
               permitidas
                 ? permitidas.includes(item.to)
-                : SO_FINANCEIRO.includes(item.to)
-                  ? isFinanceiro
-                  : true,
+                : SO_ADMIN.includes(item.to)
+                  ? usuario?.papel === 'ADMINISTRADOR'
+                  : SO_FINANCEIRO.includes(item.to)
+                    ? isFinanceiro
+                    : true,
             )
             .map(({ to, icon: Icon, label }) => (
               <div key={to}>

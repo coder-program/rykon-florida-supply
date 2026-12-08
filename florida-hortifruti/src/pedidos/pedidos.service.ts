@@ -1,3 +1,4 @@
+import { emCadaLoja } from '../common/loja-contexto';
 import {
   Injectable,
   Logger,
@@ -717,6 +718,10 @@ export class PedidosService implements OnApplicationBootstrap {
   // do lote o que eles pedem. Idempotente (compara com o que já saiu de cada lote); o mais
   // antigo primeiro. Pedido sem saldo fica como está e a aprovação pede outro lote.
   async onApplicationBootstrap() {
+    await emCadaLoja(this.prisma, () => this.baixarLotesPendentesAntigos());
+  }
+
+  private async baixarLotesPendentesAntigos() {
     const pendentes = await this.prisma.pedido.findMany({
       where: {
         status: StatusPedido.AGUARDANDO_APROVACAO,

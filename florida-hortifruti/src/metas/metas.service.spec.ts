@@ -2,6 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { criarPrismaMock, type PrismaMock } from '../test-utils/prisma-mock';
 import { MetasService } from './metas.service';
 
+// Gravações com chave por loja: a loja da requisição fica fixa nos testes
+vi.mock('../common/loja-contexto', async (original) => ({
+  ...(await original<any>()),
+  lojaDaGravacao: () => 'l1',
+}));
+
 const dia = (d: string) => new Date(`${d}T00:00:00Z`);
 
 describe('MetasService', () => {

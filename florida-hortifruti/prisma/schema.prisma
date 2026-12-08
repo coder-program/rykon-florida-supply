@@ -72,6 +72,7 @@ model Usuario {
   investimentos          Investimento[]
   devolucoesInvestimento DevolucaoInvestimento[]
   localizacao            LocalizacaoMotorista?
+  lojas                  UsuarioLoja[]
 
   @@map("usuarios")
 }
@@ -153,7 +154,7 @@ model Cliente {
   revendedor          Usuario? @relation("ClientesRevendedor", fields: [revendedorId], references: [id])
   razaoSocialOuNome   String
   nomeFantasia        String?
-  cnpjCpf             String   @unique
+  cnpjCpf             String
   telefone            String?
   whatsapp            String?
   email               String?
@@ -177,6 +178,12 @@ model Cliente {
   notificacoes    NotificacaoCliente[]
   contatos        ContatoCliente[]
 
+  // Loja dona do registro: preenchida e filtrada pelo PrismaService (common/loja-contexto)
+  // shortcut: default "" só para o create não exigir o campo; vazio falha na FK se o filtro não preencher
+  lojaId String @default("")
+  loja   Loja   @relation(fields: [lojaId], references: [id])
+
+  @@unique([lojaId, cnpjCpf])
   @@index([revendedorId])
   @@map("clientes")
 }
@@ -195,6 +202,12 @@ model ContatoCliente {
   proximoContato DateTime?
   criadoEm       DateTime  @default(now())
 
+  // Loja dona do registro: preenchida e filtrada pelo PrismaService (common/loja-contexto)
+  // shortcut: default "" só para o create não exigir o campo; vazio falha na FK se o filtro não preencher
+  lojaId String @default("")
+  loja   Loja   @relation(fields: [lojaId], references: [id])
+
+  @@index([lojaId])
   @@index([clienteId, data])
   @@map("contatos_cliente")
 }
@@ -214,15 +227,21 @@ enum UnidadeVenda {
 
 model Categoria {
   id       String    @id @default(uuid())
-  nome     String    @unique
+  nome     String
   produtos Produto[]
 
+  // Loja dona do registro: preenchida e filtrada pelo PrismaService (common/loja-contexto)
+  // shortcut: default "" só para o create não exigir o campo; vazio falha na FK se o filtro não preencher
+  lojaId String @default("")
+  loja   Loja   @relation(fields: [lojaId], references: [id])
+
+  @@unique([lojaId, nome])
   @@map("categorias")
 }
 
 model Produto {
   id                         String       @id @default(uuid())
-  codigoInterno              String       @unique
+  codigoInterno              String
   nome                       String
   categoriaId                String?
   categoria                  Categoria?   @relation(fields: [categoriaId], references: [id])
@@ -244,6 +263,12 @@ model Produto {
   precosCliente   PrecoCliente[]
   lotesProduto    LoteProduto[]
 
+  // Loja dona do registro: preenchida e filtrada pelo PrismaService (common/loja-contexto)
+  // shortcut: default "" só para o create não exigir o campo; vazio falha na FK se o filtro não preencher
+  lojaId String @default("")
+  loja   Loja   @relation(fields: [lojaId], references: [id])
+
+  @@unique([lojaId, codigoInterno])
   @@map("produtos")
 }
 
@@ -258,7 +283,13 @@ model PrecoCliente {
   atualizadoPorId String
   atualizadoPor   Usuario  @relation(fields: [atualizadoPorId], references: [id])
 
+  // Loja dona do registro: preenchida e filtrada pelo PrismaService (common/loja-contexto)
+  // shortcut: default "" só para o create não exigir o campo; vazio falha na FK se o filtro não preencher
+  lojaId String @default("")
+  loja   Loja   @relation(fields: [lojaId], references: [id])
+
   @@unique([clienteId, produtoId])
+  @@index([lojaId])
   @@map("precos_cliente")
 }
 
@@ -370,6 +401,12 @@ model Pedido {
   // Comissão do representante (só administrador e financeiro)
   comissao              ComissaoPedido?
 
+  // Loja dona do registro: preenchida e filtrada pelo PrismaService (common/loja-contexto)
+  // shortcut: default "" só para o create não exigir o campo; vazio falha na FK se o filtro não preencher
+  lojaId String @default("")
+  loja   Loja   @relation(fields: [lojaId], references: [id])
+
+  @@index([lojaId])
   @@index([entregadorId, status])
   // Lista de pedidos: ordena pela data e filtra por status/vendedor
   @@index([data, criadoEm])
@@ -405,6 +442,12 @@ model PagamentoPedido {
   contaBancariaId String?
   contaBancaria   ContaBancaria?  @relation(fields: [contaBancariaId], references: [id])
 
+  // Loja dona do registro: preenchida e filtrada pelo PrismaService (common/loja-contexto)
+  // shortcut: default "" só para o create não exigir o campo; vazio falha na FK se o filtro não preencher
+  lojaId String @default("")
+  loja   Loja   @relation(fields: [lojaId], references: [id])
+
+  @@index([lojaId])
   @@index([pedidoId])
   @@map("pagamentos_pedido")
 }
@@ -422,6 +465,12 @@ model ItemPedido {
   valorUnitario Decimal      @db.Decimal(10, 2)
   valorTotal    Decimal      @db.Decimal(10, 2)
 
+  // Loja dona do registro: preenchida e filtrada pelo PrismaService (common/loja-contexto)
+  // shortcut: default "" só para o create não exigir o campo; vazio falha na FK se o filtro não preencher
+  lojaId String @default("")
+  loja   Loja   @relation(fields: [lojaId], references: [id])
+
+  @@index([lojaId])
   @@map("itens_pedido")
 }
 
@@ -437,6 +486,12 @@ model ItemPedidoLote {
   valorUnitario Decimal     @db.Decimal(10, 2)
   valorTotal    Decimal     @db.Decimal(10, 2)
 
+  // Loja dona do registro: preenchida e filtrada pelo PrismaService (common/loja-contexto)
+  // shortcut: default "" só para o create não exigir o campo; vazio falha na FK se o filtro não preencher
+  lojaId String @default("")
+  loja   Loja   @relation(fields: [lojaId], references: [id])
+
+  @@index([lojaId])
   @@index([pedidoId, produtoId])
   @@map("itens_pedido_lote")
 }
@@ -456,6 +511,12 @@ model PerdaDevolucao {
   usuarioId   String
   criadoEm    DateTime    @default(now())
 
+  // Loja dona do registro: preenchida e filtrada pelo PrismaService (common/loja-contexto)
+  // shortcut: default "" só para o create não exigir o campo; vazio falha na FK se o filtro não preencher
+  lojaId String @default("")
+  loja   Loja   @relation(fields: [lojaId], references: [id])
+
+  @@index([lojaId])
   @@index([data])
   @@map("perdas_devolucao")
 }
@@ -488,6 +549,12 @@ model HistoricoPreco {
   valorNovo     Decimal  @db.Decimal(10, 2)
   data          DateTime @default(now())
 
+  // Loja dona do registro: preenchida e filtrada pelo PrismaService (common/loja-contexto)
+  // shortcut: default "" só para o create não exigir o campo; vazio falha na FK se o filtro não preencher
+  lojaId String @default("")
+  loja   Loja   @relation(fields: [lojaId], references: [id])
+
+  @@index([lojaId])
   @@map("historico_precos")
 }
 
@@ -521,6 +588,12 @@ model MovimentacaoEstoque {
   itemCompra    ItemCompraEstoque?
   lotes         MovimentacaoEstoqueLote[]
 
+  // Loja dona do registro: preenchida e filtrada pelo PrismaService (common/loja-contexto)
+  // shortcut: default "" só para o create não exigir o campo; vazio falha na FK se o filtro não preencher
+  lojaId String @default("")
+  loja   Loja   @relation(fields: [lojaId], references: [id])
+
+  @@index([lojaId])
   @@map("movimentacoes_estoque")
 }
 
@@ -545,6 +618,12 @@ model LoteProduto {
   perdas            PerdaDevolucao[]
 
   // Número do lote é único por produto e dia (ex.: 18/09 - lote 1), validado no EstoqueService
+  // Loja dona do registro: preenchida e filtrada pelo PrismaService (common/loja-contexto)
+  // shortcut: default "" só para o create não exigir o campo; vazio falha na FK se o filtro não preencher
+  lojaId String @default("")
+  loja   Loja   @relation(fields: [lojaId], references: [id])
+
+  @@index([lojaId])
   @@index([produtoId, numero])
   @@index([produtoId, ativo, dataEntrada])
   @@map("lotes_produto")
@@ -564,6 +643,12 @@ model MovimentacaoEstoqueLote {
   origem         String
   data           DateTime            @default(now())
 
+  // Loja dona do registro: preenchida e filtrada pelo PrismaService (common/loja-contexto)
+  // shortcut: default "" só para o create não exigir o campo; vazio falha na FK se o filtro não preencher
+  lojaId String @default("")
+  loja   Loja   @relation(fields: [lojaId], references: [id])
+
+  @@index([lojaId])
   @@index([loteId, data])
   @@index([movimentacaoId])
   @@map("movimentacoes_estoque_lote")
@@ -582,6 +667,12 @@ model Fornecedor {
   compras  CompraEstoque[]
   despesas Despesa[]
 
+  // Loja dona do registro: preenchida e filtrada pelo PrismaService (common/loja-contexto)
+  // shortcut: default "" só para o create não exigir o campo; vazio falha na FK se o filtro não preencher
+  lojaId String @default("")
+  loja   Loja   @relation(fields: [lojaId], references: [id])
+
+  @@index([lojaId])
   @@map("fornecedores")
 }
 
@@ -603,6 +694,12 @@ model CompraEstoque {
   usuario         Usuario             @relation(fields: [usuarioId], references: [id])
   itens           ItemCompraEstoque[]
 
+  // Loja dona do registro: preenchida e filtrada pelo PrismaService (common/loja-contexto)
+  // shortcut: default "" só para o create não exigir o campo; vazio falha na FK se o filtro não preencher
+  lojaId String @default("")
+  loja   Loja   @relation(fields: [lojaId], references: [id])
+
+  @@index([lojaId])
   @@map("compras_estoque")
 }
 
@@ -620,6 +717,12 @@ model ItemCompraEstoque {
   movimentacaoId        String?              @unique
   movimentacao          MovimentacaoEstoque? @relation(fields: [movimentacaoId], references: [id])
 
+  // Loja dona do registro: preenchida e filtrada pelo PrismaService (common/loja-contexto)
+  // shortcut: default "" só para o create não exigir o campo; vazio falha na FK se o filtro não preencher
+  lojaId String @default("")
+  loja   Loja   @relation(fields: [lojaId], references: [id])
+
+  @@index([lojaId])
   @@map("itens_compra_estoque")
 }
 
@@ -648,6 +751,12 @@ model SolicitacaoAlteracaoPedido {
   criadoEm        DateTime                   @default(now())
   respondidoEm    DateTime?
 
+  // Loja dona do registro: preenchida e filtrada pelo PrismaService (common/loja-contexto)
+  // shortcut: default "" só para o create não exigir o campo; vazio falha na FK se o filtro não preencher
+  lojaId String @default("")
+  loja   Loja   @relation(fields: [lojaId], references: [id])
+
+  @@index([lojaId])
   @@index([pedidoId, status])
   @@index([status, criadoEm])
   @@map("solicitacoes_alteracao_pedido")
@@ -685,6 +794,12 @@ model NotificacaoCliente {
   status       String    @default("PENDENTE")
   criadoEm     DateTime  @default(now())
 
+  // Loja dona do registro: preenchida e filtrada pelo PrismaService (common/loja-contexto)
+  // shortcut: default "" só para o create não exigir o campo; vazio falha na FK se o filtro não preencher
+  lojaId String @default("")
+  loja   Loja   @relation(fields: [lojaId], references: [id])
+
+  @@index([lojaId])
   @@index([clienteId, status, agendadaPara])
   @@map("notificacoes_cliente")
 }
@@ -712,7 +827,11 @@ model LogAuditoria {
   entidadeId String
   detalhes   Json?
   data       DateTime @default(now())
+  // Loja em que a ação aconteceu; filtrado como as tabelas da loja (devoluções moram aqui).
+  // Nulo só em rotina do sistema sem loja
+  lojaId     String?
 
+  @@index([lojaId])
   @@map("logs_auditoria")
 }
 
@@ -726,6 +845,12 @@ model MetaValor {
   criadoPorId        String?
   criadoEm           DateTime @default(now())
 
+  // Loja dona do registro: preenchida e filtrada pelo PrismaService (common/loja-contexto)
+  // shortcut: default "" só para o create não exigir o campo; vazio falha na FK se o filtro não preencher
+  lojaId String @default("")
+  loja   Loja   @relation(fields: [lojaId], references: [id])
+
+  @@index([lojaId])
   @@index([vigenteDesde])
   @@map("metas_valor")
 }
@@ -735,7 +860,7 @@ model MetaValor {
 // que conta como lucro só para a meta
 model MetaAbatimento {
   id           String   @id @default(uuid())
-  data         DateTime @unique @db.Date
+  data         DateTime @db.Date
   batida       Boolean  @default(false)
   valor        Decimal  @default(0) @db.Decimal(10, 2)
   motivo       String
@@ -743,15 +868,27 @@ model MetaAbatimento {
   criadoEm     DateTime @default(now())
   atualizadoEm DateTime @updatedAt
 
+  // Loja dona do registro: preenchida e filtrada pelo PrismaService (common/loja-contexto)
+  // shortcut: default "" só para o create não exigir o campo; vazio falha na FK se o filtro não preencher
+  lojaId String @default("")
+  loja   Loja   @relation(fields: [lojaId], references: [id])
+
+  @@unique([lojaId, data])
   @@map("metas_abatimentos")
 }
 
 model MetaDiaSemMeta {
   id       String   @id @default(uuid())
-  data     DateTime @unique @db.Date
+  data     DateTime @db.Date
   motivo   String?
   criadoEm DateTime @default(now())
 
+  // Loja dona do registro: preenchida e filtrada pelo PrismaService (common/loja-contexto)
+  // shortcut: default "" só para o create não exigir o campo; vazio falha na FK se o filtro não preencher
+  lojaId String @default("")
+  loja   Loja   @relation(fields: [lojaId], references: [id])
+
+  @@unique([lojaId, data])
   @@map("metas_dias_sem_meta")
 }
 
@@ -775,6 +912,12 @@ model Investimento {
   // Status (falta devolver / parcial / devolvido) sai da soma das devoluções
   devolucoes DevolucaoInvestimento[]
 
+  // Loja dona do registro: preenchida e filtrada pelo PrismaService (common/loja-contexto)
+  // shortcut: default "" só para o create não exigir o campo; vazio falha na FK se o filtro não preencher
+  lojaId String @default("")
+  loja   Loja   @relation(fields: [lojaId], references: [id])
+
+  @@index([lojaId])
   @@map("investimentos")
 }
 
@@ -791,6 +934,12 @@ model DevolucaoInvestimento {
   contaBancariaId String?
   contaBancaria   ContaBancaria? @relation(fields: [contaBancariaId], references: [id])
 
+  // Loja dona do registro: preenchida e filtrada pelo PrismaService (common/loja-contexto)
+  // shortcut: default "" só para o create não exigir o campo; vazio falha na FK se o filtro não preencher
+  lojaId String @default("")
+  loja   Loja   @relation(fields: [lojaId], references: [id])
+
+  @@index([lojaId])
   @@index([investimentoId])
   @@map("devolucoes_investimento")
 }
@@ -830,6 +979,12 @@ model ComissaoPedido {
 
   itensPagamento ComissaoPagamentoItem[]
 
+  // Loja dona do registro: preenchida e filtrada pelo PrismaService (common/loja-contexto)
+  // shortcut: default "" só para o create não exigir o campo; vazio falha na FK se o filtro não preencher
+  lojaId String @default("")
+  loja   Loja   @relation(fields: [lojaId], references: [id])
+
+  @@index([lojaId])
   @@index([representanteId])
   @@index([pagamentoId])
   @@map("comissoes_pedido")
@@ -856,6 +1011,12 @@ model ComissaoPagamento {
   itens     ComissaoPagamentoItem[]
   comissoes ComissaoPedido[]
 
+  // Loja dona do registro: preenchida e filtrada pelo PrismaService (common/loja-contexto)
+  // shortcut: default "" só para o create não exigir o campo; vazio falha na FK se o filtro não preencher
+  lojaId String @default("")
+  loja   Loja   @relation(fields: [lojaId], references: [id])
+
+  @@index([lojaId])
   @@index([representanteId])
   @@map("comissoes_pagamentos")
 }
@@ -882,21 +1043,33 @@ model ComissaoPagamentoItem {
 
 model CategoriaDespesa {
   id       String    @id @default(uuid())
-  nome     String    @unique
+  nome     String
   ativo    Boolean   @default(true)
   criadoEm DateTime  @default(now())
   despesas Despesa[]
 
+  // Loja dona do registro: preenchida e filtrada pelo PrismaService (common/loja-contexto)
+  // shortcut: default "" só para o create não exigir o campo; vazio falha na FK se o filtro não preencher
+  lojaId String @default("")
+  loja   Loja   @relation(fields: [lojaId], references: [id])
+
+  @@unique([lojaId, nome])
   @@map("categorias_despesa")
 }
 
 model CentroCusto {
   id       String    @id @default(uuid())
-  nome     String    @unique
+  nome     String
   ativo    Boolean   @default(true)
   criadoEm DateTime  @default(now())
   despesas Despesa[]
 
+  // Loja dona do registro: preenchida e filtrada pelo PrismaService (common/loja-contexto)
+  // shortcut: default "" só para o create não exigir o campo; vazio falha na FK se o filtro não preencher
+  lojaId String @default("")
+  loja   Loja   @relation(fields: [lojaId], references: [id])
+
+  @@unique([lojaId, nome])
   @@map("centros_custo")
 }
 
@@ -920,6 +1093,12 @@ model Despesa {
 
   parcelas ParcelaDespesa[]
 
+  // Loja dona do registro: preenchida e filtrada pelo PrismaService (common/loja-contexto)
+  // shortcut: default "" só para o create não exigir o campo; vazio falha na FK se o filtro não preencher
+  lojaId String @default("")
+  loja   Loja   @relation(fields: [lojaId], references: [id])
+
+  @@index([lojaId])
   @@index([categoriaId])
   @@map("despesas")
 }
@@ -940,6 +1119,12 @@ model ParcelaDespesa {
   contaBancariaId String?
   contaBancaria   ContaBancaria?  @relation(fields: [contaBancariaId], references: [id])
 
+  // Loja dona do registro: preenchida e filtrada pelo PrismaService (common/loja-contexto)
+  // shortcut: default "" só para o create não exigir o campo; vazio falha na FK se o filtro não preencher
+  lojaId String @default("")
+  loja   Loja   @relation(fields: [lojaId], references: [id])
+
+  @@index([lojaId])
   @@index([despesaId])
   @@index([vencimento])
   @@index([pagoEm])
@@ -950,7 +1135,7 @@ model ParcelaDespesa {
 // lançado antes dela continua visível, mas não soma de novo no saldo.
 model ContaBancaria {
   id               String   @id @default(uuid())
-  nome             String   @unique
+  nome             String
   banco            String?
   saldoInicial     Decimal  @default(0) @db.Decimal(12, 2)
   dataSaldoInicial DateTime
@@ -966,6 +1151,12 @@ model ContaBancaria {
   transferenciasSaida    TransferenciaBancaria[] @relation("TransferenciaOrigem")
   transferenciasEntrada  TransferenciaBancaria[] @relation("TransferenciaDestino")
 
+  // Loja dona do registro: preenchida e filtrada pelo PrismaService (common/loja-contexto)
+  // shortcut: default "" só para o create não exigir o campo; vazio falha na FK se o filtro não preencher
+  lojaId String @default("")
+  loja   Loja   @relation(fields: [lojaId], references: [id])
+
+  @@unique([lojaId, nome])
   @@map("contas_bancarias")
 }
 
@@ -985,6 +1176,12 @@ model TransferenciaBancaria {
   estornadoPorId  String?
   motivoEstorno   String?
 
+  // Loja dona do registro: preenchida e filtrada pelo PrismaService (common/loja-contexto)
+  // shortcut: default "" só para o create não exigir o campo; vazio falha na FK se o filtro não preencher
+  lojaId String @default("")
+  loja   Loja   @relation(fields: [lojaId], references: [id])
+
+  @@index([lojaId])
   @@index([data])
   @@map("transferencias_bancarias")
 }
@@ -998,6 +1195,69 @@ model Conciliacao {
   conciliadoEm    DateTime @default(now())
   conciliadoPorId String
 
+  // Loja dona do registro: preenchida e filtrada pelo PrismaService (common/loja-contexto)
+  // shortcut: default "" só para o create não exigir o campo; vazio falha na FK se o filtro não preencher
+  lojaId String @default("")
+  loja   Loja   @relation(fields: [lojaId], references: [id])
+
   @@unique([fonte, registroId])
+  @@index([lojaId])
   @@map("conciliacoes")
+}
+
+// Loja (filial) da empresa. Cada loja tem clientes, catálogo, estoque e financeiro próprios;
+// os usuários são da empresa e acessam as lojas de UsuarioLoja (administrador: todas)
+model Loja {
+  id       String   @id @default(uuid())
+  nome     String   @unique
+  ativo    Boolean  @default(true)
+  criadoEm DateTime @default(now())
+
+  usuarios                    UsuarioLoja[]
+  clientes                    Cliente[]
+  contatoClientes             ContatoCliente[]
+  precoClientes               PrecoCliente[]
+  historicoPrecos             HistoricoPreco[]
+  notificacaoClientes         NotificacaoCliente[]
+  categorias                  Categoria[]
+  produtos                    Produto[]
+  fornecedors                 Fornecedor[]
+  loteProdutos                LoteProduto[]
+  movimentacaoEstoques        MovimentacaoEstoque[]
+  movimentacaoEstoqueLotes    MovimentacaoEstoqueLote[]
+  compraEstoques              CompraEstoque[]
+  itemCompraEstoques          ItemCompraEstoque[]
+  pedidos                     Pedido[]
+  itemPedidos                 ItemPedido[]
+  itemPedidoLotes             ItemPedidoLote[]
+  pagamentoPedidos            PagamentoPedido[]
+  perdaDevolucaos             PerdaDevolucao[]
+  solicitacaoAlteracaoPedidos SolicitacaoAlteracaoPedido[]
+  comissaoPedidos             ComissaoPedido[]
+  comissaoPagamentos          ComissaoPagamento[]
+  metaValors                  MetaValor[]
+  metaAbatimentos             MetaAbatimento[]
+  metaDiaSemMetas             MetaDiaSemMeta[]
+  investimentos               Investimento[]
+  devolucaoInvestimentos      DevolucaoInvestimento[]
+  categoriaDespesas           CategoriaDespesa[]
+  centroCustos                CentroCusto[]
+  despesas                    Despesa[]
+  parcelaDespesas             ParcelaDespesa[]
+  contaBancarias              ContaBancaria[]
+  transferenciaBancarias      TransferenciaBancaria[]
+  conciliacaos                Conciliacao[]
+
+  @@map("lojas")
+}
+
+model UsuarioLoja {
+  usuarioId String
+  usuario   Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  lojaId    String
+  loja      Loja    @relation(fields: [lojaId], references: [id], onDelete: Cascade)
+
+  @@id([usuarioId, lojaId])
+  @@index([lojaId])
+  @@map("usuarios_lojas")
 }

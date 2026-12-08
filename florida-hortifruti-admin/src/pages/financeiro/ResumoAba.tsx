@@ -17,6 +17,7 @@ import {
   Wallet,
 } from 'lucide-react'
 import { api } from '../../lib/api'
+import { ComparativoLojas } from '../../components/ComparativoLojas'
 import { cn, formatBRL, formatDate } from '../../lib/utils'
 import { Badge } from '../../components/ui/Badge'
 import {
@@ -118,6 +119,7 @@ export function ResumoAba() {
   return (
     <div className="space-y-6">
       <PeriodoFiltro value={periodo} onChange={setPeriodo} />
+      <ComparativoLojas inicio={periodo.inicio} fim={periodo.fim} />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard

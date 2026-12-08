@@ -1,3 +1,4 @@
+import { emCadaLoja } from '../common/loja-contexto';
 import {
   Injectable,
   NotFoundException,
@@ -380,7 +381,7 @@ export class FinanceiroService {
   // sempre considerando o saldo devedor (não o valor original do pedido)
   @Cron('0 8 * * *', { timeZone: 'America/Sao_Paulo' })
   async executarNotificacoesDiarias() {
-    return this.gerarNotificacoesVencimento();
+    return emCadaLoja(this.prisma, () => this.gerarNotificacoesVencimento());
   }
 
   async gerarNotificacoesVencimento() {

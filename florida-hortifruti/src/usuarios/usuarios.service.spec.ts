@@ -2,6 +2,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Prisma } from '@prisma/client';
 import { criarPrismaMock, type PrismaMock } from '../test-utils/prisma-mock';
 import { UsuariosService } from './usuarios.service';
+import { limparCacheLojas } from '../common/loja.interceptor';
+
+// Gravações com chave por loja: a loja da requisição fica fixa nos testes
+vi.mock('../common/loja-contexto', async (original) => ({
+  ...(await original<any>()),
+  lojaDaGravacao: () => 'l1',
+}));
 
 const ENDERECO = { cep: '1', logradouro: 'R', numero: '2', bairro: 'B', cidadeId: 'c' };
 const PERFIL = { cpf: '1', dataNascimento: '1990-01-01', telefone: '11', whatsapp: '11' };
@@ -182,5 +189,37 @@ describe('UsuariosService', () => {
       false,
       true,
     ]);
+  });
+  it('lojas em que trabalha: só as que o responsável acessa', async () => {
+    limparCacheLojas();
+    // Responsável administrativo trabalha na l1 e na l2
+    prisma.usuarioLoja.findMany.mockResolvedValue([{ lojaId: 'l1' }, { lojaId: 'l2' }]);
+    const quem = { id: 'resp', papel: 'ADMINISTRATIVO' };
+    const dto = { papel: 'ADMINISTRATIVO', email: 'a', senha: 's' } as any;
+
+    await service.create(dto, quem);
+    expect(prisma.usuario.create.mock.calls[0][0].data.lojas).toEqual({
+      create: [{ lojaId: 'l1' }], // sem escolha: a loja atual
+    });
+    await service.create({ ...dto, lojaIds: ['l2', 'l1', 'l2'] }, quem);
+    expect(prisma.usuario.create.mock.calls[1][0].data.lojas.create).toEqual([
+      { lojaId: 'l2' },
+      { lojaId: 'l1' },
+    ]);
+    await expect(service.create({ ...dto, lojaIds: ['l9'] }, quem)).rejects.toThrow(
+      'Loja inválida',
+    );
+
+    // Edição troca só as lojas do responsável e esquece o acesso guardado
+    await service.update('u', { lojaIds: ['l2'] } as any, quem);
+    expect(prisma.usuarioLoja.deleteMany.mock.calls[0][0].where).toEqual({
+      usuarioId: 'u',
+      lojaId: { in: ['l1', 'l2'] },
+    });
+    expect(prisma.usuarioLoja.createMany.mock.calls[0][0].data).toEqual([
+      { usuarioId: 'u', lojaId: 'l2' },
+    ]);
+    await service.update('u', { nome: 'x' } as any, quem);
+    expect(prisma.usuarioLoja.deleteMany).toHaveBeenCalledTimes(1);
   });
 });

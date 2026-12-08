@@ -11,6 +11,8 @@ import { EstoqueController } from './estoque/estoque.controller';
 import { EtiquetasController } from './etiquetas/etiquetas.controller';
 import { FinanceiroController } from './financeiro/financeiro.controller';
 import { FornecedoresController } from './fornecedores/fornecedores.controller';
+import { LojasController } from './lojas/lojas.controller';
+import { PorLojaController } from './relatorios/por-loja.controller';
 import { InvestimentosController } from './investimentos/investimentos.controller';
 import { LocalidadesController } from './localidades/localidades.controller';
 import { MetasController } from './metas/metas.controller';
@@ -58,6 +60,8 @@ const CONTROLLERS: [string, new (...args: any[]) => any, number][] = [
   ['Fornecedores', FornecedoresController, 1],
   ['Investimentos', InvestimentosController, 1],
   ['Localidades', LocalidadesController, 1],
+  ['Lojas', LojasController, 1],
+  ['PorLoja', PorLojaController, 1],
   ['Metas', MetasController, 1],
   ['Motorista', MotoristaController, 1],
   ['Pedidos', PedidosController, 1],

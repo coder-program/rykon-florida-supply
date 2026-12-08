@@ -250,7 +250,11 @@ describe('FinanceiroService', () => {
       where.pedidoId === 'jaAvisado' ? { id: 'n' } : null,
     );
     prisma.notificacaoCliente.create.mockImplementation(async ({ data }: any) => data);
-    const r = await service.executarNotificacoesDiarias();
+    // A rotina diária roda uma vez em cada loja ativa
+    prisma.loja.findMany.mockResolvedValue([{ id: 'l1' }]);
+    await service.executarNotificacoesDiarias();
+    expect(prisma.pedido.findMany).toHaveBeenCalledTimes(1);
+    const r = await service.gerarNotificacoesVencimento();
     expect(r.map((n: any) => [n.pedidoId, n.tipo, n.titulo])).toEqual([
       ['hoje', 'VENCIMENTO_HOJE', 'Pagamento vence hoje'],
       ['tres', 'VENCE_EM_3_DIAS', 'Pagamento vence em 3 dias'],
