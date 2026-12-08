@@ -28,6 +28,11 @@ export function formatDate(date: string | Date) {
   return new Date(date).toLocaleDateString('pt-BR')
 }
 
+/** Data guardada como meia-noite UTC (ex.: vencimento do pedido): no fuso do Brasil viraria o dia anterior */
+export function formatDiaUTC(date: string | Date) {
+  return new Date(date).toLocaleDateString('pt-BR', { timeZone: 'UTC' })
+}
+
 /** Dia de hoje (fuso do navegador) como YYYY-MM-DD, para inputs type="date" */
 export function hojeISO() {
   return new Date().toLocaleDateString('en-CA')

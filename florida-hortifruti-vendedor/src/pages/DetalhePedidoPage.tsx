@@ -374,7 +374,12 @@ export function DetalhePedidoPage() {
             value={typeof p.necessitaNF === 'boolean' ? (p.necessitaNF ? 'Sim' : 'Não') : undefined}
           />
           {p.necessitaRecibo && <Row label="Recibo de venda" value="Sim" />}
-          {p.dataVencimento && <Row label="Vencimento" value={formatDate(p.dataVencimento)} />}
+          {p.dataVencimento && (
+            <Row
+              label="Vencimento"
+              value={new Date(p.dataVencimento).toLocaleDateString('pt-BR', { timeZone: 'UTC' })}
+            />
+          )}
           {p.observacoes && (
             <div className="pt-2 border-t border-gray-100">
               <p className="text-gray-400 text-xs mb-1">Observações</p>

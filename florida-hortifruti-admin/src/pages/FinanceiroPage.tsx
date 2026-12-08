@@ -26,6 +26,7 @@ import { useAuth } from '../contexts/useAuth'
 import {
   formatBRL,
   formatDate,
+  formatDiaUTC,
   FORMA_PAGAMENTO_LABEL,
   FORMAS_PAGAMENTO,
   PAGO_PARCIAL_COLOR,
@@ -128,8 +129,8 @@ function ContasAReceber() {
   const termo = busca.trim().toLowerCase()
   const contas = (todasContas as any[]).filter((c) => {
     if (filtroVendedor && c.vendedor?.nome !== filtroVendedor) return false
-    // Mesmo dia que a tela mostra (formatDate usa o fuso do navegador)
-    const venc = c.dataVencimento ? new Date(c.dataVencimento).toLocaleDateString('en-CA') : ''
+    // Vencimento é meia-noite UTC: o dia é a parte da data, sem fuso (o mesmo que a tela mostra)
+    const venc = c.dataVencimento ? new Date(c.dataVencimento).toISOString().slice(0, 10) : ''
     if (vencDe && (!venc || venc < vencDe)) return false
     if (vencAte && (!venc || venc > vencAte)) return false
     if (!termo) return true
@@ -172,7 +173,7 @@ function ContasAReceber() {
       Cliente: c.cliente?.razaoSocialOuNome ?? '',
       Vendedor: c.vendedor?.nome ?? '',
       Forma: FORMA_PAGAMENTO_LABEL[c.formaPagamento] ?? c.formaPagamento,
-      Vencimento: c.dataVencimento ? formatDate(c.dataVencimento) : '',
+      Vencimento: c.dataVencimento ? formatDiaUTC(c.dataVencimento) : '',
       Situacao: situacaoTexto(c),
       Valor: Number(c.totalFinal ?? 0),
     }))
@@ -217,7 +218,7 @@ function ContasAReceber() {
         c.cliente?.razaoSocialOuNome ?? '',
         c.vendedor?.nome ?? '',
         FORMA_PAGAMENTO_LABEL[c.formaPagamento] ?? c.formaPagamento,
-        c.dataVencimento ? formatDate(c.dataVencimento) : '',
+        c.dataVencimento ? formatDiaUTC(c.dataVencimento) : '',
         situacaoTexto(c),
         formatBRL(c.totalFinal),
       ]),
@@ -500,7 +501,7 @@ function ContasAReceber() {
                                   : 'text-gray-600'
                               }
                             >
-                              {formatDate(c.dataVencimento)}
+                              {formatDiaUTC(c.dataVencimento)}
                             </span>
                           ) : (
                             <span className="text-gray-300">—</span>
