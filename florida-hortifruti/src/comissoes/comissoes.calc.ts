@@ -14,6 +14,15 @@ export function valorComissao(valorVenda: number, percentual: number) {
   return Math.round(valorVenda * percentual) / 100;
 }
 
+/** Valor da comissão do pedido: o fixo em reais, ou o percentual sobre a base */
+export function valorDaComissaoPedido(
+  c: { percentual: unknown; valorFixo?: unknown },
+  pedido: { totalFinal: unknown; valorFrete?: unknown },
+) {
+  if (c.valorFixo !== null && c.valorFixo !== undefined) return Number(c.valorFixo);
+  return valorComissao(baseComissao(pedido), Number(c.percentual));
+}
+
 /**
  * Status da comissão, independente do status de pagamento do cliente:
  * - aguardando aprovação do pedido: não entra no total a pagar;

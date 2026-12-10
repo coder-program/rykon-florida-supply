@@ -6,5 +6,6 @@ import { PrismaService } from '../prisma.service';
 @Module({
   controllers: [FinanceiroController],
   providers: [FinanceiroService, PrismaService],
+  exports: [FinanceiroService],
 })
 export class FinanceiroModule {}

@@ -1037,6 +1037,32 @@ export function PedidosPage() {
                       em {formatDate(pedidoSelecionado.pagamentos.at(-1).data)}
                     </span>
                   )}
+                {pedidoSelecionado.pagamentos?.length > 0 && (
+                  <ul className="w-full space-y-1 text-xs text-gray-600">
+                    {pedidoSelecionado.pagamentos.map((pg: any, i: number) => (
+                      <li key={i} className="flex flex-wrap items-center gap-x-2">
+                        <span>
+                          {formatDate(pg.data)} · {formatBRL(Number(pg.valor))}
+                          {pg.formaPagamento
+                            ? ` · ${FORMA_PAGAMENTO_LABEL[pg.formaPagamento] ?? pg.formaPagamento}`
+                            : ''}
+                          {pg.usuario?.nome ? ` · ${pg.usuario.nome}` : ''}
+                          {pg.observacao ? ` · ${pg.observacao}` : ''}
+                        </span>
+                        {pg.comprovanteUrl && (
+                          <a
+                            href={resolveAssetUrl(pg.comprovanteUrl)}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="font-medium text-green-700 underline"
+                          >
+                            Ver foto do comprovante
+                          </a>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 {pedidoSelecionado.statusPagamento !== 'PAGO' &&
                   !['CANCELADO', 'REJEITADO'].includes(pedidoSelecionado.status) && (
                     <Button

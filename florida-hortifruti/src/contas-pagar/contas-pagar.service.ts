@@ -9,7 +9,7 @@ import { PrismaService } from '../prisma.service';
 import { StorageService } from '../common/storage.service';
 import { dataEfetiva, hojeEmBrasilia } from '../common/data-efetiva';
 import { STATUS_FORA_DAS_VENDAS } from '../common/vendas';
-import { baseComissao, valorComissao } from '../comissoes/comissoes.calc';
+import { valorDaComissaoPedido } from '../comissoes/comissoes.calc';
 import { ContaBancariaDto, FonteMovimento, TransferenciaDto } from './dto/conta-bancaria.dto';
 import {
   CriarDespesaDto,
@@ -1028,7 +1028,11 @@ export class ContasPagarService {
         // Comissões pendentes: pedido aprovado e comissão ainda não paga
         this.prisma.comissaoPedido.findMany({
           where: { pagamentoId: null, pedido: { status: { notIn: [...STATUS_FORA_DAS_VENDAS] } } },
-          select: { percentual: true, pedido: { select: { totalFinal: true, valorFrete: true } } },
+          select: {
+            percentual: true,
+            valorFixo: true,
+            pedido: { select: { totalFinal: true, valorFrete: true } },
+          },
         }),
         this.saldosContas(),
       ],
@@ -1100,9 +1104,7 @@ export class ContasPagarService {
       gastos: { valor: gastos.total, quantidade: gastos.itens.length },
       gastosPorCategoria: gastos.porCategoria,
       comissoesPendentes: {
-        valor: centavos(
-          comissoes.reduce((s, c) => s + valorComissao(baseComissao(c.pedido), n(c.percentual)), 0),
-        ),
+        valor: centavos(comissoes.reduce((s, c) => s + valorDaComissaoPedido(c, c.pedido), 0)),
         quantidade: comissoes.length,
       },
       entradas,

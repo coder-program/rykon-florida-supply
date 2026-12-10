@@ -39,15 +39,16 @@ function hojeISO() {
   return new Date().toLocaleDateString('en-CA')
 }
 
+const ITEM_LOTE_VAZIO = { produtoId: '', quantidade: '', valorProduto: 0, precoSugeridoVenda: 0 }
+type ItemLote = typeof ITEM_LOTE_VAZIO
+
+// Um lote pode ter vários produtos, cada um com a sua quantidade e o seu custo
 const FORM_VAZIO = {
   dataLote: hojeISO(),
   numeroLote: '',
   fornecedor: '',
   fornecedorId: '',
-  produtoId: '',
-  quantidade: '',
-  valorProduto: 0,
-  precoSugeridoVenda: 0,
+  itens: [ITEM_LOTE_VAZIO] as ItemLote[],
   observacao: '',
 }
 
@@ -129,14 +130,14 @@ export function LotesPage() {
         observacao: form.observacao || undefined,
         dataLote: form.dataLote,
         numeroLote: form.numeroLote.trim() || undefined,
-        itens: [
-          {
-            produtoId: form.produtoId,
-            quantidade: Number(form.quantidade),
-            valorProduto: Number(form.valorProduto || 0),
-            precoSugeridoVenda: form.precoSugeridoVenda > 0 ? form.precoSugeridoVenda : undefined,
-          },
-        ],
+        itens: form.itens
+          .filter((i) => i.produtoId)
+          .map((i) => ({
+            produtoId: i.produtoId,
+            quantidade: Number(i.quantidade),
+            valorProduto: Number(i.valorProduto || 0),
+            precoSugeridoVenda: i.precoSugeridoVenda > 0 ? i.precoSugeridoVenda : undefined,
+          })),
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['lotes'] })
@@ -174,6 +175,14 @@ export function LotesPage() {
     },
     onError: (erro) => alert(mensagemErro(erro, 'Não foi possível remover o lote.')),
   })
+
+  const mudarItem = (index: number, dados: Partial<ItemLote>) =>
+    setForm((f) => ({
+      ...f,
+      itens: f.itens.map((item, i) => (i === index ? { ...item, ...dados } : item)),
+    }))
+  const nomeDoProduto = (id: string) => produtos.find((p: any) => p.id === id)?.nome
+  const itensPreenchidos = form.itens.filter((i) => i.produtoId && Number(i.quantidade) > 0)
 
   const totalDisponivel = lotes.reduce((acc, l) => acc + l.quantidadeDisponivel, 0)
   const totalVendido = lotes.reduce((acc, l) => acc + l.quantidadeVendida, 0)
@@ -365,40 +374,72 @@ export function LotesPage() {
               onChange={(e) => setForm((f) => ({ ...f, numeroLote: e.target.value }))}
             />
           </div>
-          <Select
-            label="Produto *"
-            required
-            value={form.produtoId}
-            onChange={(e) => setForm((f) => ({ ...f, produtoId: e.target.value }))}
+          {form.itens.map((item, index) => (
+            <fieldset
+              key={index}
+              aria-label={`Produto ${index + 1} do lote`}
+              className="space-y-3 rounded-lg border border-gray-200 p-3"
+            >
+              <div className="flex items-end gap-2">
+                <div className="flex-1">
+                  <Select
+                    label="Produto *"
+                    required
+                    value={item.produtoId}
+                    onChange={(e) => mudarItem(index, { produtoId: e.target.value })}
+                  >
+                    <option value="">Selecione</option>
+                    {produtos.map((p: any) => (
+                      <option key={p.id} value={p.id}>
+                        {p.nome}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+                {form.itens.length > 1 && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    aria-label={`Remover produto ${index + 1}`}
+                    onClick={() =>
+                      setForm((f) => ({ ...f, itens: f.itens.filter((_, i) => i !== index) }))
+                    }
+                  >
+                    <Trash2 className="h-4 w-4 text-red-600" />
+                  </Button>
+                )}
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <Input
+                  label="Quantidade (caixas) *"
+                  type="number"
+                  min="1"
+                  required
+                  value={item.quantidade}
+                  onChange={(e) => mudarItem(index, { quantidade: e.target.value })}
+                />
+                <MoneyInput
+                  label="Valor por caixa *"
+                  required
+                  value={item.valorProduto}
+                  onValueChange={(valorProduto) => mudarItem(index, { valorProduto })}
+                />
+              </div>
+              <MoneyInput
+                label="Preço sugerido de venda (por caixa)"
+                value={item.precoSugeridoVenda}
+                onValueChange={(precoSugeridoVenda) => mudarItem(index, { precoSugeridoVenda })}
+              />
+            </fieldset>
+          ))}
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => setForm((f) => ({ ...f, itens: [...f.itens, { ...ITEM_LOTE_VAZIO }] }))}
           >
-            <option value="">Selecione</option>
-            {produtos.map((p: any) => (
-              <option key={p.id} value={p.id}>
-                {p.nome}
-              </option>
-            ))}
-          </Select>
-          <div className="grid grid-cols-2 gap-3">
-            <Input
-              label="Quantidade (caixas) *"
-              type="number"
-              min="1"
-              required
-              value={form.quantidade}
-              onChange={(e) => setForm((f) => ({ ...f, quantidade: e.target.value }))}
-            />
-            <MoneyInput
-              label="Valor por caixa *"
-              required
-              value={form.valorProduto}
-              onValueChange={(valorProduto) => setForm((f) => ({ ...f, valorProduto }))}
-            />
-          </div>
-          <MoneyInput
-            label="Preço sugerido de venda (por caixa)"
-            value={form.precoSugeridoVenda}
-            onValueChange={(precoSugeridoVenda) => setForm((f) => ({ ...f, precoSugeridoVenda }))}
-          />
+            <Plus className="h-4 w-4" /> Adicionar produto ao lote
+          </Button>
           <FornecedorSelect
             fornecedorId={form.fornecedorId}
             onChange={({ id, nome }) =>
@@ -410,17 +451,20 @@ export function LotesPage() {
             value={form.observacao}
             onChange={(e) => setForm((f) => ({ ...f, observacao: e.target.value }))}
           />
-          {form.produtoId && Number(form.quantidade) > 0 && (
-            <p className="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-800">
-              {form.dataLote.split('-').reverse().slice(0, 2).join('/')} - lote{' '}
-              {form.numeroLote || '?'} - {form.quantidade} caixas{' '}
-              {produtos.find((p: any) => p.id === form.produtoId)?.nome} -{' '}
-              {formatBRL(form.valorProduto)}
-            </p>
+          {itensPreenchidos.length > 0 && (
+            <ul className="space-y-0.5 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-800">
+              {itensPreenchidos.map((item, i) => (
+                <li key={i}>
+                  {form.dataLote.split('-').reverse().slice(0, 2).join('/')} - lote{' '}
+                  {form.numeroLote || '?'} - {item.quantidade} caixas{' '}
+                  {nomeDoProduto(item.produtoId)} - {formatBRL(item.valorProduto)}
+                </li>
+              ))}
+            </ul>
           )}
           <p className="text-xs text-gray-500">
-            O lote entra no estoque na hora. Para uma compra com vários produtos, frete e comissão,
-            use "Registrar Entrada" na aba Estoque.
+            O lote entra no estoque na hora, com todos os produtos no mesmo número. Para ratear
+            frete e comissão da compra, use "Registrar Entrada" na aba Estoque.
           </p>
           {erroNovo && <p className="text-sm text-red-600">{erroNovo}</p>}
           <div className="flex justify-end gap-2 pt-2 border-t border-gray-100">

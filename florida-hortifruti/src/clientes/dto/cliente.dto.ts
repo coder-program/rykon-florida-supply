@@ -1,5 +1,11 @@
+import { applyDecorators } from '@nestjs/common';
 import { Transform, Type } from 'class-transformer';
 import {
+  IsArray,
+  IsInt,
+  Max,
+  Min,
+  ValidateIf,
   IsString,
   IsOptional,
   IsBoolean,
@@ -115,6 +121,32 @@ export class AtivarAcessoDto {
   email?: string;
 }
 
+const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+// Um período de funcionamento: dia da semana (0 = domingo) e horário de abrir e fechar.
+// Dia sem período = fechado; dois períodos no mesmo dia = pausa para o almoço.
+export class HorarioFuncionamentoDto {
+  @IsInt()
+  @Min(0)
+  @Max(6)
+  dia: number;
+
+  @Matches(HORA, { message: 'Horário de abertura inválido (use HH:MM)' })
+  abre: string;
+
+  @Matches(HORA, { message: 'Horário de fechamento inválido (use HH:MM)' })
+  fecha: string;
+}
+
+// Lista vazia = sem horário cadastrado (o Prisma não aceita null num campo Json)
+const HorarioFuncionamento = () =>
+  applyDecorators(
+    ValidateIf((o) => o.horarioFuncionamento !== undefined),
+    IsArray({ message: 'Horário de funcionamento inválido' }),
+    ValidateNested({ each: true }),
+    Type(() => HorarioFuncionamentoDto),
+  );
+
 export class CreateClienteDto {
   @Trimmed()
   @IsString()
@@ -168,6 +200,9 @@ export class CreateClienteDto {
   @IsOptional()
   @IsString()
   observacoes?: string;
+
+  @HorarioFuncionamento()
+  horarioFuncionamento?: HorarioFuncionamentoDto[];
 }
 
 export class UpdateClienteDto {
@@ -226,6 +261,9 @@ export class UpdateClienteDto {
   @IsOptional()
   @IsString()
   observacoes?: string;
+
+  @HorarioFuncionamento()
+  horarioFuncionamento?: HorarioFuncionamentoDto[];
 }
 
 export const TIPOS_CONTATO = ['LIGACAO', 'WHATSAPP', 'VISITA', 'OUTRO'];

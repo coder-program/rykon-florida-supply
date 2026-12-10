@@ -57,9 +57,10 @@ describe('Menu lateral', () => {
     expect(await screen.findByText('Minhas entregas')).toBeTruthy()
     expect(screen.getByText('Usuários')).toBeTruthy()
     expect(screen.getByText('Produtos')).toBeTruthy()
-    // Abas novas do Financeiro (com Comissões): nem o supervisor vê
-    expect(screen.queryByText('Comissões')).toBeNull()
+    // Do Financeiro, o supervisor vê Contas a Receber e Comissões; Contato com clientes é só dele
+    expect(screen.getByText('Comissões')).toBeTruthy()
     expect(screen.queryByText('Contas a Pagar')).toBeNull()
+    expect(screen.getByText('Contato com clientes')).toBeTruthy()
     expect(document.body.style.overflow).toBe('')
   })
 
@@ -69,6 +70,7 @@ describe('Menu lateral', () => {
     expect(screen.getByText('Investimentos')).toBeTruthy()
     expect(screen.getByText('Comissões')).toBeTruthy()
     expect(screen.getByText('Contas a Pagar').getAttribute('aria-current')).toBe('page')
+    expect(screen.queryByText('Contato com clientes')).toBeNull()
     cleanup()
     logar({ ...USUARIO, papel: 'VENDEDOR' })
     renderTela(<Sidebar open={false} onClose={() => {}} />)

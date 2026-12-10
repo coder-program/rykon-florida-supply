@@ -288,6 +288,20 @@ export class AtualizarItensPedidoDto {
   itens: ItemPedidoDto[];
 }
 
+// Pagamento recebido pelo motorista comercial na entrega (multipart, com a foto em "foto")
+export class PagamentoEntregaDto {
+  @IsNumber({}, { message: 'Informe o valor recebido' })
+  @Min(0.01, { message: 'Informe o valor recebido' })
+  valor: number;
+
+  @IsIn(FORMAS_PAGAMENTO_ATIVAS, { message: MENSAGEM_FORMA_INVALIDA })
+  formaPagamento: FormaPagamento;
+
+  @IsOptional()
+  @IsString()
+  contaBancariaId?: string;
+}
+
 export class ConfirmarEntregaMotoristaDto {
   @IsString()
   nomeRecebedor: string;

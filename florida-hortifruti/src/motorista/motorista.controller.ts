@@ -15,7 +15,11 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
 import { MotoristaService } from './motorista.service';
-import { ConfirmarEntregaMotoristaDto, ScanEtiquetaDto } from '../pedidos/dto/pedido.dto';
+import {
+  ConfirmarEntregaMotoristaDto,
+  PagamentoEntregaDto,
+  ScanEtiquetaDto,
+} from '../pedidos/dto/pedido.dto';
 import { LocalizacaoMotoristaDto } from './dto/localizacao.dto';
 
 @Controller('motorista/entregas')
@@ -27,7 +31,8 @@ export class MotoristaController {
 
   @Get()
   listar(@Request() req: any) {
-    return this.motoristaService.listar(req.user.id);
+    const comercial = req.user.papel === PapelUsuario.REVENDEDOR && !!req.user.motorista;
+    return this.motoristaService.listar(req.user.id, comercial);
   }
 
   // Posição do celular enquanto o app está aberto (acompanhamento das entregas no painel)
@@ -61,5 +66,17 @@ export class MotoristaController {
     @Request() req: any,
   ) {
     return this.motoristaService.confirmar(id, req.user.id, dto, file);
+  }
+
+  // Motorista comercial: forma, valor recebido e foto (obrigatória no dinheiro)
+  @Post(':id/pagamento')
+  @UseInterceptors(FileInterceptor('foto'))
+  pagamento(
+    @Param('id') id: string,
+    @Body() dto: PagamentoEntregaDto,
+    @UploadedFile() file: { buffer: Buffer; mimetype?: string } | undefined,
+    @Request() req: any,
+  ) {
+    return this.motoristaService.registrarPagamento(id, req.user, dto, file);
   }
 }

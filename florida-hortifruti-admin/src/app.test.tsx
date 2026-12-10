@@ -154,6 +154,15 @@ describe('layout, menu e permissões', () => {
     expect(window.location.pathname).toBe('/usuarios')
   })
 
+  it('contato com clientes é só do supervisor: o administrador volta para o início', async () => {
+    logar()
+    window.history.pushState({}, '', '/contatos')
+    render(<App />)
+    const menu = await screen.findByRole('navigation')
+    expect(within(menu).queryByText('Contato com clientes')).toBeNull()
+    await waitFor(() => expect(window.location.pathname).toBe('/'))
+  })
+
   it('visão geral: só dashboard e metas', async () => {
     logar({ ...USUARIO, papel: 'VISAO_GERAL' })
     window.history.pushState({}, '', '/pedidos')

@@ -463,7 +463,16 @@ describe('detalhe do pedido', () => {
       numero: 183,
       status: 'ENTREGUE',
       statusPagamento: 'PAGO',
-      pagamentos: [{ valor: 118, data: '2026-11-12T12:00:00Z' }],
+      pagamentos: [
+        {
+          valor: 118,
+          data: '2026-11-12T12:00:00Z',
+          formaPagamento: 'DINHEIRO',
+          observacao: 'Recebido na entrega',
+          comprovanteUrl: '/uploads/dinheiro.jpg',
+          usuario: { nome: 'Hugo' },
+        },
+      ],
       entregueEm: '2026-11-11T12:00:00Z',
       recebidoPor: 'Ana',
       observacaoEntrega: 'portaria',
@@ -510,6 +519,11 @@ describe('detalhe do pedido', () => {
     expect(within(modal).getAllByText('Compartilhar com o cliente')).toHaveLength(1)
     expect(within(modal).getByAltText('Foto da entrega')).toHaveAttribute('src', '/uploads/e.jpg')
     expect(within(modal).getByText(/em 12\/11\/2026/)).toBeTruthy()
+    // Dinheiro recebido na entrega: a foto fica no pagamento para o financeiro conferir
+    expect(within(modal).getByText(/Dinheiro · Hugo · Recebido na entrega/)).toBeTruthy()
+    expect(
+      within(modal).getByRole('link', { name: 'Ver foto do comprovante' }).getAttribute('href'),
+    ).toBe('/uploads/dinheiro.jpg')
     expect(within(modal).queryByRole('button', { name: 'Registrar pagamento' })).toBeNull()
     expect(within(modal).getByText('HISTÓRICO DE DEVOLUÇÕES')).toBeTruthy()
     expect(within(modal).getByText('Pendente')).toBeTruthy()

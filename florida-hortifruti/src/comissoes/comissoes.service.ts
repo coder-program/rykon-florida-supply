@@ -7,7 +7,12 @@ import {
 import { PapelUsuario, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma.service';
 import { dataEfetiva } from '../common/data-efetiva';
-import { baseComissao, statusComissao, StatusComissao, valorComissao } from './comissoes.calc';
+import {
+  baseComissao,
+  statusComissao,
+  StatusComissao,
+  valorDaComissaoPedido,
+} from './comissoes.calc';
 import { DefinirComissaoDto, PagarComissoesDto } from './dto/comissao.dto';
 
 // Representante: marcado no cadastro e vendedor, supervisor, motorista ou motorista comercial
@@ -56,11 +61,14 @@ const INCLUDE_COMISSAO = {
 
 type ComissaoCompleta = Prisma.ComissaoPedidoGetPayload<{ include: typeof INCLUDE_COMISSAO }>;
 
+const fixoOuNulo = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+
 /** Linha da comissão: valor, status e dados do pedido e do pagamento */
 function montarLinha(c: ComissaoCompleta) {
   const valorVenda = baseComissao(c.pedido);
   const percentual = Number(c.percentual);
-  const valorAtual = valorComissao(valorVenda, percentual);
+  const valorFixo = fixoOuNulo(c.valorFixo);
+  const valorAtual = valorDaComissaoPedido(c, c.pedido);
   const pago = c.pagamento?.itens.find((i) => i.comissaoId === c.id);
   const valorPago = pago ? Number(pago.valor) : undefined;
   return {
@@ -75,6 +83,7 @@ function montarLinha(c: ComissaoCompleta) {
     valorVenda,
     representante: c.representante,
     percentual,
+    valorFixo,
     // Paga: vale o que foi pago (o atual fica em valorAtual para conferir o ajuste)
     valor: valorPago ?? valorAtual,
     valorAtual,
@@ -204,7 +213,11 @@ export class ComissoesService {
       );
     }
     const antes = atual
-      ? { representante: atual.representante.nome, percentual: Number(atual.percentual) }
+      ? {
+          representante: atual.representante.nome,
+          percentual: Number(atual.percentual),
+          valorFixo: fixoOuNulo(atual.valorFixo),
+        }
       : null;
 
     if (!dto.representanteId) {
@@ -223,19 +236,23 @@ export class ComissoesService {
     if (!representante) {
       throw new BadRequestException('Representante inválido');
     }
-    const percentual = Number(dto.percentual);
-    const depois = { representante: representante.nome, percentual };
+    // Valor fixo em reais ou percentual sobre a venda (um ou outro)
+    const valorFixo = fixoOuNulo(dto.valorFixo);
+    const percentual = valorFixo === null ? Number(dto.percentual) : 0;
+    const depois = { representante: representante.nome, percentual, valorFixo };
     const mudou =
       !atual ||
       atual.representanteId !== dto.representanteId ||
-      Number(atual.percentual) !== percentual;
+      Number(atual.percentual) !== percentual ||
+      antes?.valorFixo !== valorFixo;
     if (!mudou) return this.doPedido(pedidoId);
 
+    const dados = { representanteId: dto.representanteId, percentual, valorFixo };
     await this.prisma.$transaction([
       this.prisma.comissaoPedido.upsert({
         where: { pedidoId },
-        create: { pedidoId, representanteId: dto.representanteId, percentual },
-        update: { representanteId: dto.representanteId, percentual },
+        create: { pedidoId, ...dados },
+        update: dados,
       }),
       this.log(usuarioId, atual ? 'ALTERAR_COMISSAO' : 'VINCULAR_COMISSAO', pedidoId, {
         antes,
@@ -287,7 +304,7 @@ export class ComissoesService {
         pedidoNumero: c.pedido.numero,
         valorVenda,
         percentual,
-        valor: valorComissao(valorVenda, percentual),
+        valor: valorDaComissaoPedido(c, c.pedido),
       };
     });
     const valorTotal = centavos(itens.reduce((acc, i) => acc + i.valor, 0));

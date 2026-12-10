@@ -3,11 +3,17 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, CircleCheckBig, MapPin, Package2, Phone, Route, Truck } from 'lucide-react'
 import { api, resolveAssetUrl } from '../lib/api'
 import { mapsUrl, STATUS_LABEL, textoEndereco } from '../lib/utils'
+import { Funcionamento } from '../components/Funcionamento'
+import { PagamentoNaEntrega } from '../components/PagamentoNaEntrega'
+import { useAuth } from '../contexts/useAuth'
 
 export function EntregaDetalhePage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const qc = useQueryClient()
+  const { usuario } = useAuth()
+  // Motorista comercial (revendedor que também entrega) recebe o pagamento na entrega
+  const comercial = usuario?.papel === 'REVENDEDOR' && !!usuario.tambemMotorista
   const { data: e, isLoading } = useQuery({
     queryKey: ['motorista-entrega', id],
     queryFn: () => api.get(`/motorista/entregas/${id}`).then((r) => r.data),
@@ -83,6 +89,7 @@ export function EntregaDetalhePage() {
             <p className="mt-2 text-base font-semibold text-gray-900">
               {e.cliente?.razaoSocialOuNome}
             </p>
+            <Funcionamento periodos={e.cliente?.horarioFuncionamento} detalhado />
             <div className="mt-2 flex items-start gap-2 text-sm text-gray-600">
               <Phone className="mt-0.5 h-4 w-4 shrink-0 text-cyan-700" />
               <span>{e.cliente?.telefone || e.cliente?.whatsapp || 'Telefone não informado'}</span>
@@ -142,6 +149,15 @@ export function EntregaDetalhePage() {
             className="mt-3 max-h-72 w-full rounded-2xl border border-emerald-100 object-cover bg-white"
           />
         </section>
+      )}
+
+      {comercial && e.status === 'ENTREGUE' && e.saldoDevedor > 0 && (
+        <PagamentoNaEntrega key={e.saldoDevedor} pedidoId={e.id} saldo={e.saldoDevedor} />
+      )}
+      {comercial && e.status === 'ENTREGUE' && e.statusPagamento === 'PAGO' && (
+        <p className="rounded-2xl bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800">
+          Pagamento registrado
+        </p>
       )}
 
       {e.status !== 'EM_ENTREGA' && e.status !== 'ENTREGUE' && (

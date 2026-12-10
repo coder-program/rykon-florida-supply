@@ -94,6 +94,20 @@ describe('DTOs', () => {
     expect(await cpf(52998224725)).toBe(true);
   });
 
+  it('horário de funcionamento do cliente', async () => {
+    const horario = async (horarioFuncionamento: unknown) =>
+      (await erros(clientes.UpdateClienteDto, { horarioFuncionamento })).includes(
+        'horarioFuncionamento',
+      );
+    expect(await horario(undefined)).toBe(false);
+    expect(await horario([])).toBe(false);
+    expect(await horario([{ dia: 1, abre: '08:00', fecha: '18:00' }])).toBe(false);
+    expect(await horario(null)).toBe(true);
+    expect(await horario([{ dia: 7, abre: '08:00', fecha: '18:00' }])).toBe(true);
+    expect(await horario([{ dia: 1, abre: '8h', fecha: '18:00' }])).toBe(true);
+    expect(await horario([{ dia: 1, abre: '08:00', fecha: '24:00' }])).toBe(true);
+  });
+
   it('e-mail opcional e textos aparados', () => {
     const c = plainToInstance(clientes.UpdateClienteDto, { email: '  ', razaoSocialOuNome: ' A ' });
     expect(c.email).toBeNull();

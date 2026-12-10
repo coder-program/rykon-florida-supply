@@ -112,6 +112,18 @@ describe('Formulário de cliente', () => {
     preencher('Forma de Pagamento Habitual', 'PIX', modal)
     fireEvent.click(within(modal).getByLabelText('Necessita Nota Fiscal'))
     preencher('Observações', 'entrega cedo', modal)
+    // Horário: segunda das 07:00 às 12:00; sábado marcado e desmarcado volta a fechado
+    fireEvent.click(within(modal).getByLabelText('Segunda'))
+    fireEvent.change(within(modal).getByLabelText('Segunda: abre às'), {
+      target: { value: '07:00' },
+    })
+    fireEvent.change(within(modal).getByLabelText('Segunda: fecha às'), {
+      target: { value: '12:00' },
+    })
+    fireEvent.click(within(modal).getByLabelText('Domingo'))
+    fireEvent.click(within(modal).getByLabelText('Sábado'))
+    fireEvent.click(within(modal).getByLabelText('Sábado'))
+    expect(within(modal).queryByLabelText('Sábado: abre às')).toBeNull()
 
     enviar(modal)
     expect(await within(modal).findByText('CPF/CNPJ já cadastrado')).toBeTruthy()
@@ -137,6 +149,10 @@ describe('Formulário de cliente', () => {
       formaPagamentoUsual: 'PIX',
       necessitaNF: true,
       observacoes: 'entrega cedo',
+      horarioFuncionamento: [
+        { dia: 0, abre: '08:00', fecha: '18:00' },
+        { dia: 1, abre: '07:00', fecha: '12:00' },
+      ],
       endereco: {
         cep: '06454000',
         logradouro: 'Rua B',

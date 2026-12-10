@@ -163,6 +163,8 @@ model Cliente {
   formaPagamentoUsual String?
   necessitaNF         Boolean  @default(false)
   observacoes         String?
+  // Dias e horários de funcionamento: [{ dia: 0-6 (0 = domingo), abre: "08:00", fecha: "18:00" }]
+  horarioFuncionamento Json    @default("[]")
   ativo               Boolean  @default(true)
   criadoEm            DateTime @default(now())
 
@@ -441,6 +443,8 @@ model PagamentoPedido {
   criadoEm        DateTime        @default(now())
   contaBancariaId String?
   contaBancaria   ContaBancaria?  @relation(fields: [contaBancariaId], references: [id])
+  // Foto do comprovante (no dinheiro recebido na entrega, a foto do dinheiro em mãos)
+  comprovanteUrl  String?
 
   // Loja dona do registro: preenchida e filtrada pelo PrismaService (common/loja-contexto)
   // shortcut: default "" só para o create não exigir o campo; vazio falha na FK se o filtro não preencher
@@ -971,6 +975,8 @@ model ComissaoPedido {
   representanteId String
   representante   Usuario            @relation("RepresentanteComissao", fields: [representanteId], references: [id])
   percentual      Decimal            @db.Decimal(5, 2)
+  // Comissão em valor fixo (R$): quando preenchida vale ela, e o percentual fica 0
+  valorFixo       Decimal?           @db.Decimal(12, 2)
   // Pagamento ativo (não estornado) que quitou a comissão; nulo = ainda não paga
   pagamentoId     String?
   pagamento       ComissaoPagamento? @relation(fields: [pagamentoId], references: [id], onDelete: SetNull)

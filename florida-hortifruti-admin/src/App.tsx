@@ -25,7 +25,7 @@ import { AbrirPedidoPage } from './pages/AbrirPedidoPage'
 import { InvestimentosPage } from './pages/InvestimentosPage'
 import { AcompanhamentoEntregasPage } from './pages/AcompanhamentoEntregasPage'
 import { ROUTER_BASENAME } from './lib/session'
-import { rotasPermitidas, veComissoes } from './lib/permissoes'
+import { rotasPermitidas, veComissoes, veContatos } from './lib/permissoes'
 
 const qc = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 30_000 } } })
 
@@ -47,6 +47,13 @@ function SomenteAdminRoute({ children }: { children: ReactNode }) {
 function SomenteComissoesRoute({ children }: { children: ReactNode }) {
   const { usuario } = useAuth()
   if (!veComissoes(usuario?.papel)) return <Navigate to="/" replace />
+  return <>{children}</>
+}
+
+// Contato com clientes: só o supervisor
+function SomenteContatosRoute({ children }: { children: ReactNode }) {
+  const { usuario } = useAuth()
+  if (!veContatos(usuario?.papel)) return <Navigate to="/" replace />
   return <>{children}</>
 }
 
@@ -74,7 +81,14 @@ export default function App() {
                 <Route path="/metas" element={<MetasPage />} />
                 <Route path="/pedidos" element={<PedidosPage />} />
                 <Route path="/clientes" element={<ClientesPage />} />
-                <Route path="/contatos" element={<ContatosPage />} />
+                <Route
+                  path="/contatos"
+                  element={
+                    <SomenteContatosRoute>
+                      <ContatosPage />
+                    </SomenteContatosRoute>
+                  }
+                />
                 <Route path="/produtos" element={<ProdutosPage />} />
                 <Route path="/estoque" element={<EstoquePage />} />
                 <Route path="/lotes" element={<LotesPage />} />

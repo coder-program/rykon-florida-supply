@@ -27,7 +27,7 @@ import {
 import { useAuth } from '../../contexts/useAuth'
 import { cn } from '../../lib/utils'
 import { api } from '../../lib/api'
-import { rotasPermitidas, veComissoes } from '../../lib/permissoes'
+import { podeAbaFinanceiro, rotasPermitidas, veContatos } from '../../lib/permissoes'
 import logo from '../../assets/logo.png'
 import { SeletorLoja } from './SeletorLoja'
 
@@ -54,8 +54,7 @@ const navItems = [
   { to: '/lojas', icon: Store, label: 'Lojas' },
 ]
 
-// Abas do Financeiro (submenu). Só administrador e administrativo/financeiro veem as abas;
-// o supervisor abre o Financeiro direto em Contas a Receber
+// Abas do Financeiro (submenu), conforme o papel (podeAbaFinanceiro)
 const ABAS_FINANCEIRO = [
   { id: 'receber', label: 'Contas a Receber' },
   { id: 'pagar', label: 'Contas a Pagar' },
@@ -171,7 +170,9 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
                   ? usuario?.papel === 'ADMINISTRADOR'
                   : SO_FINANCEIRO.includes(item.to)
                     ? isFinanceiro
-                    : true,
+                    : item.to === '/contatos'
+                      ? veContatos(usuario?.papel)
+                      : true,
             )
             .map(({ to, icon: Icon, label }) => (
               <div key={to}>
@@ -203,27 +204,32 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
                 </NavLink>
                 {to === '/financeiro' &&
                   location.pathname === '/financeiro' &&
-                  veComissoes(usuario?.papel) && (
+                  podeAbaFinanceiro(usuario?.papel, 'comissoes') && (
                     <div className="mt-1 space-y-0.5 pl-7">
-                      {ABAS_FINANCEIRO.map((aba) => {
-                        const ativa =
-                          (new URLSearchParams(location.search).get('aba') ?? 'receber') === aba.id
-                        return (
-                          <Link
-                            key={aba.id}
-                            to={aba.id === 'receber' ? '/financeiro' : `/financeiro?aba=${aba.id}`}
-                            aria-current={ativa ? 'page' : undefined}
-                            className={cn(
-                              'flex min-h-9 items-center rounded-lg px-3 py-1.5 text-sm transition-colors',
-                              ativa
-                                ? 'bg-green-100 font-medium text-forest-900'
-                                : 'text-green-100/80 hover:bg-white/5 hover:text-white',
-                            )}
-                          >
-                            {aba.label}
-                          </Link>
-                        )
-                      })}
+                      {ABAS_FINANCEIRO.filter((a) => podeAbaFinanceiro(usuario?.papel, a.id)).map(
+                        (aba) => {
+                          const ativa =
+                            (new URLSearchParams(location.search).get('aba') ?? 'receber') ===
+                            aba.id
+                          return (
+                            <Link
+                              key={aba.id}
+                              to={
+                                aba.id === 'receber' ? '/financeiro' : `/financeiro?aba=${aba.id}`
+                              }
+                              aria-current={ativa ? 'page' : undefined}
+                              className={cn(
+                                'flex min-h-9 items-center rounded-lg px-3 py-1.5 text-sm transition-colors',
+                                ativa
+                                  ? 'bg-green-100 font-medium text-forest-900'
+                                  : 'text-green-100/80 hover:bg-white/5 hover:text-white',
+                              )}
+                            >
+                              {aba.label}
+                            </Link>
+                          )
+                        },
+                      )}
                     </div>
                   )}
               </div>

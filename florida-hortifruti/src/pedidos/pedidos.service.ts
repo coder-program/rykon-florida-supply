@@ -255,7 +255,17 @@ export class PedidosService implements OnApplicationBootstrap {
         },
         etiqueta: true,
         comprovanteEntrega: true,
-        pagamentos: { select: { valor: true, data: true }, orderBy: { data: 'asc' } },
+        pagamentos: {
+          select: {
+            valor: true,
+            data: true,
+            formaPagamento: true,
+            observacao: true,
+            comprovanteUrl: true,
+            usuario: { select: { nome: true } },
+          },
+          orderBy: { data: 'asc' },
+        },
         solicitacoesAlteracao: {
           include: { solicitante: { select: { id: true, nome: true } } },
           orderBy: { criadoEm: 'desc' },

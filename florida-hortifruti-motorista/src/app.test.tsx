@@ -197,6 +197,37 @@ describe('entregas', () => {
     expect(screen.getByText('Motorista')).toBeTruthy()
   })
 
+  it('horário do cliente: verde aberto, vermelho fechado', async () => {
+    // Só o relógio é falso: quinta, 10:00 em Brasília
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-10T13:00:00Z'))
+    const comHorario = (horarioFuncionamento: object[]) => ({
+      ...ENTREGA.cliente,
+      horarioFuncionamento,
+    })
+    fake.quando('GET /motorista/entregas', [
+      { ...ENTREGA, cliente: comHorario([{ dia: 4, abre: '08:00', fecha: '18:00' }]) },
+      { ...ENTREGA, id: 'p2', cliente: comHorario([{ dia: 4, abre: '14:00', fecha: '18:00' }]) },
+      { ...ENTREGA, id: 'p3' },
+    ])
+    renderTela(<EntregasPage />)
+    expect(await screen.findByText('Aberto agora · fecha às 18:00')).toBeTruthy()
+    expect(screen.getByText('Fechado agora · abre às 14:00').className).toContain('red')
+    cleanup()
+
+    fake.quando('GET /motorista/entregas/:id', {
+      ...ENTREGA,
+      cliente: comHorario([{ dia: 4, abre: '08:00', fecha: '18:00' }]),
+    })
+    renderTela(<EntregaDetalhePage />, { rota: '/entrega/p1', caminho: '/entrega/:id' })
+    expect(await screen.findByText('Qui 08:00–18:00')).toBeTruthy()
+    cleanup()
+    fake.quando('GET /motorista/entregas/:id', ENTREGA)
+    renderTela(<EntregaDetalhePage />, { rota: '/entrega/p1', caminho: '/entrega/:id' })
+    expect(await screen.findByText('Horário de funcionamento não cadastrado')).toBeTruthy()
+    vi.useRealTimers()
+  })
+
   it('detalhe: iniciar a entrega', async () => {
     fake.quando('GET /motorista/entregas/:id', ENTREGA)
     fake.quando('POST /motorista/entregas/:id/iniciar', { ...ENTREGA, status: 'EM_ENTREGA' })
@@ -299,6 +330,78 @@ describe('confirmar entrega', () => {
     expect(body.get('nomeRecebedor')).toBe('Ana')
     expect(body.get('observacao')).toBe('portão')
     expect(body.get('latitude')).toBe('1')
+  })
+
+  it('motorista comercial registra o pagamento depois da entrega (dinheiro exige foto)', async () => {
+    logar({ ...USUARIO, papel: 'REVENDEDOR', tambemMotorista: true })
+    const entregue = {
+      ...ENTREGA,
+      status: 'ENTREGUE',
+      statusPagamento: 'EM_ABERTO',
+      saldoDevedor: 65,
+    }
+    fake
+      .quando('GET /motorista/entregas/:id', entregue)
+      .quando('GET /financeiro/contas-bancarias/ativas', [
+        { id: 'cx', nome: 'Caixa físico', banco: null },
+      ])
+      .quando('POST /motorista/entregas/:id/pagamento', {
+        ...entregue,
+        statusPagamento: 'PAGO',
+        saldoDevedor: 0,
+      })
+    renderTela(<EntregaDetalhePage />, { rota: '/entrega/p1', caminho: '/entrega/:id' })
+    expect(await screen.findByText('Em aberto: R$ 65,00')).toBeTruthy()
+    const confirmar = screen.getByRole('button', { name: 'Confirmar pagamento' })
+
+    fireEvent.change(screen.getByLabelText('Forma de pagamento *'), {
+      target: { value: 'DINHEIRO' },
+    })
+    expect(screen.getByText('No dinheiro, a foto do valor recebido é obrigatória.')).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Valor recebido (R$) *'), { target: { value: '70' } })
+    expect(screen.getByText(/até o saldo em aberto/)).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Valor recebido (R$) *'), { target: { value: '65,00' } })
+    fireEvent.change(await screen.findByLabelText('Conta do recebimento *'), {
+      target: { value: 'cx' },
+    })
+    expect(confirmar).toHaveProperty('disabled', true)
+    fireEvent.change(screen.getByLabelText('Foto do pagamento'), { target: { files: [foto()] } })
+    expect(await screen.findByAltText('Prévia do pagamento')).toBeTruthy()
+    expect(confirmar).toHaveProperty('disabled', false)
+    fireEvent.click(confirmar)
+
+    expect(await screen.findByText('Pagamento registrado')).toBeTruthy()
+    const body = fake.feitas('POST', '/motorista/entregas/p1/pagamento')[0].data as FormData
+    expect(body.get('valor')).toBe('65')
+    expect(body.get('formaPagamento')).toBe('DINHEIRO')
+    expect(body.get('contaBancariaId')).toBe('cx')
+    expect(body.get('foto')).toBeInstanceOf(Blob)
+  })
+
+  it('pagamento na entrega: erro da API e motorista comum não vê', async () => {
+    logar({ ...USUARIO, papel: 'REVENDEDOR', tambemMotorista: true })
+    const entregue = {
+      ...ENTREGA,
+      status: 'ENTREGUE',
+      statusPagamento: 'EM_ABERTO',
+      saldoDevedor: 10,
+    }
+    fake
+      .quando('GET /motorista/entregas/:id', entregue)
+      .quando('POST /motorista/entregas/:id/pagamento', new ErroApi(400, 'Valor maior que o saldo'))
+    renderTela(<EntregaDetalhePage />, { rota: '/entrega/p1', caminho: '/entrega/:id' })
+    fireEvent.change(await screen.findByLabelText('Forma de pagamento *'), {
+      target: { value: 'PIX' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar pagamento' }))
+    expect(await screen.findByText('Valor maior que o saldo')).toBeTruthy()
+    expect(fake.feitas('POST', '/motorista/entregas/p1/pagamento')[0].data.get('foto')).toBeNull()
+    cleanup()
+
+    logar()
+    renderTela(<EntregaDetalhePage />, { rota: '/entrega/p1', caminho: '/entrega/:id' })
+    expect(await screen.findByText('Itens da entrega')).toBeTruthy()
+    expect(screen.queryByText('Registrar pagamento')).toBeNull()
   })
 
   it('foto ilegível, canvas indisponível, GPS negado e erro da API', async () => {

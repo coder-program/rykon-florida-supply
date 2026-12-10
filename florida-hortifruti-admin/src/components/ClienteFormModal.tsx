@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { HorarioFuncionamentoCampos, type PeriodoFuncionamento } from './HorarioFuncionamentoCampos'
 import { FORMA_PAGAMENTO_LABEL, FORMAS_PAGAMENTO } from '../lib/utils'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
@@ -28,6 +29,7 @@ const EMPTY_FORM = {
   formaPagamentoUsual: '',
   necessitaNF: false,
   observacoes: '',
+  horarioFuncionamento: [] as PeriodoFuncionamento[],
 }
 
 function somenteDigitos(valor: string) {
@@ -173,6 +175,7 @@ export type Cliente = {
   formaPagamentoUsual?: string | null
   necessitaNF?: boolean
   observacoes?: string | null
+  horarioFuncionamento?: PeriodoFuncionamento[]
   ativo?: boolean
   statusConvite?: 'NAO_CONVIDADO' | 'CONVITE_ENVIADO' | 'ATIVO'
   usuarioId?: string | null
@@ -208,6 +211,7 @@ function formDoCliente(c: Cliente | null) {
   return {
     ...c,
     cnpjCpf: c.cnpjCpf ?? '',
+    horarioFuncionamento: c.horarioFuncionamento ?? [],
     endereco: {
       cep: principal?.cep ?? '',
       logradouro: principal?.logradouro ?? '',
@@ -549,6 +553,12 @@ function FormularioCliente({ cliente, onClose, onSalvo }: ClienteFormModalProps)
               onChange={(e) => set('observacoes', e.target.value)}
               rows={2}
               className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <HorarioFuncionamentoCampos
+              value={form.horarioFuncionamento}
+              onChange={(v) => set('horarioFuncionamento', v)}
             />
           </div>
         </div>

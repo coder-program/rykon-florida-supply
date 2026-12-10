@@ -225,6 +225,7 @@ export class FinanceiroService {
       observacao?: string;
       data?: string;
       contaBancariaId?: string;
+      comprovanteUrl?: string;
     },
     usuarioId: string,
     papel?: PapelUsuario,
@@ -274,6 +275,7 @@ export class FinanceiroService {
           data: dataPagamento,
           usuarioId,
           contaBancariaId: dto.contaBancariaId || null,
+          comprovanteUrl: dto.comprovanteUrl ?? null,
         },
       });
 

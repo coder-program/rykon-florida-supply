@@ -70,6 +70,48 @@ describe('Comissão no detalhe do pedido', () => {
     expect(screen.queryByRole('radio', { name: '3%' })).toBeNull()
   })
 
+  it('supervisor vincula comissão em valor fixo (R$)', async () => {
+    logar({ ...USUARIO, papel: 'SUPERVISOR' })
+    fake.quando('GET /comissoes/pedido/:id', { comissao: null, historico: [] })
+    renderTela(<ComissaoPedido pedidoId="p1" valorVenda={200} />)
+    await screen.findByText('Valderir (vendedor)')
+    fireEvent.change(selects()[0], { target: { value: 'r1' } })
+    fireEvent.click(screen.getByRole('radio', { name: 'Valor fixo (R$)' }))
+    expect(screen.queryByRole('radio', { name: '3%' })).toBeNull()
+    expect(screen.getByText('Informe o valor fixo da comissão em reais.')).toBeTruthy()
+    fireEvent.change(screen.getByPlaceholderText('Ex.: 25,00'), { target: { value: '25,5' } })
+    expect(screen.getByText('R$ 25,50')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Vincular comissão' }))
+    await waitFor(() => expect(fake.feitas('PUT', '/comissoes/pedido/p1')).toHaveLength(1))
+    expect(fake.feitas('PUT', '/comissoes/pedido/p1')[0].data).toEqual({
+      representanteId: 'r1',
+      valorFixo: 25.5,
+    })
+  })
+
+  it('comissão fixa já vinculada aparece com o valor e o histórico', async () => {
+    fake.quando('GET /comissoes/pedido/:id', {
+      comissao: comissao({ percentual: 0, valorFixo: 30, valor: 30, valorAtual: 30 }),
+      historico: [
+        {
+          id: 'h',
+          acao: 'ALTERAR_COMISSAO',
+          data: '2026-11-09T13:24:00Z',
+          usuario: 'Cesar',
+          detalhes: {
+            antes: { representante: 'Hugo', percentual: 4.5, valorFixo: null },
+            depois: { representante: 'Hugo', percentual: 0, valorFixo: 30 },
+          },
+        },
+      ],
+    })
+    renderTela(<ComissaoPedido pedidoId="p1" valorVenda={200} />)
+    expect(await screen.findByText(/R\$\s30,00 \(fixo\)/, { selector: 'dd' })).toBeTruthy()
+    expect(screen.getByText(/Alterou a comissão de 4,50% para R\$\s30,00 \(fixo\)/)).toBeTruthy()
+    expect(screen.getByRole('radio', { name: 'Valor fixo (R$)' })).toHaveProperty('checked', true)
+    expect(screen.getByPlaceholderText('Ex.: 25,00')).toHaveProperty('value', '30,00')
+  })
+
   it('pendente: administrador edita e registra o pagamento', async () => {
     fake.quando('GET /comissoes/pedido/:id', {
       comissao: comissao(),

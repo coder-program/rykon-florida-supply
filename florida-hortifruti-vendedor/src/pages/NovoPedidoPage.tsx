@@ -12,6 +12,10 @@ import {
   hojeISO,
 } from '../lib/utils'
 import { salvarRascunho, carregarRascunho, limparRascunho } from '../lib/draft'
+import {
+  HorarioFuncionamentoCampos,
+  type PeriodoFuncionamento,
+} from '../components/HorarioFuncionamentoCampos'
 
 type Etapa = 'cliente' | 'produtos' | 'extras' | 'confirmar'
 
@@ -1110,6 +1114,8 @@ export function NovoPedidoPage() {
       pontoReferencia: '',
     },
   })
+  // Dias e horários de funcionamento: o motorista vê se o cliente está aberto na entrega
+  const [horarioCliente, setHorarioCliente] = useState<PeriodoFuncionamento[]>([])
   const [clienteTentouSalvar, setClienteTentouSalvar] = useState(false)
   const [clienteErroApi, setClienteErroApi] = useState('')
   const [isBuscandoCep, setIsBuscandoCep] = useState(false)
@@ -1176,6 +1182,7 @@ export function NovoPedidoPage() {
           pontoReferencia: '',
         },
       })
+      setHorarioCliente([])
       setClienteTentouSalvar(false)
       setClienteErroApi('')
     },
@@ -1324,6 +1331,7 @@ export function NovoPedidoPage() {
         pontoReferencia: '',
       },
     })
+    setHorarioCliente([])
     setClienteTentouSalvar(false)
     setClienteErroApi('')
   }
@@ -1345,6 +1353,7 @@ export function NovoPedidoPage() {
         pontoReferencia: '',
       },
     })
+    setHorarioCliente([])
     setClienteTentouSalvar(false)
     setClienteErroApi('')
   }
@@ -1378,6 +1387,7 @@ export function NovoPedidoPage() {
       cnpjCpf: formCliente.cnpjCpf.trim() || undefined,
       telefone: formCliente.telefone.trim(),
       endereco: enderecoPayload,
+      horarioFuncionamento: horarioCliente,
     }
 
     criarCliente.mutate(dadosCliente)
@@ -1621,6 +1631,10 @@ export function NovoPedidoPage() {
                   className="border border-gray-300 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-green-500 sm:col-span-2"
                 />
               </div>
+            </div>
+
+            <div className="rounded-xl border border-gray-200 p-3">
+              <HorarioFuncionamentoCampos value={horarioCliente} onChange={setHorarioCliente} />
             </div>
 
             {clienteErroApi && (

@@ -21,6 +21,7 @@ describe('MotoristaService', () => {
   let enderecos: { findByEntidade: ReturnType<typeof vi.fn> };
   let storage: { salvarImagem: ReturnType<typeof vi.fn>; salvarDataUrl: ReturnType<typeof vi.fn> };
   let notificacoes: { pedidoACaminho: ReturnType<typeof vi.fn> };
+  let financeiro: { registrarPagamento: ReturnType<typeof vi.fn> };
   let service: MotoristaService;
 
   beforeEach(() => {
@@ -31,11 +32,13 @@ describe('MotoristaService', () => {
       salvarDataUrl: vi.fn(async () => '/uploads/b.jpg'),
     };
     notificacoes = { pedidoACaminho: vi.fn(async () => undefined) };
+    financeiro = { registrarPagamento: vi.fn(async () => ({})) };
     service = new MotoristaService(
       prisma as any,
       enderecos as any,
       storage as any,
       notificacoes as any,
+      financeiro as any,
     );
     prisma.pedido.findUnique.mockResolvedValue(pedido());
   });
@@ -51,6 +54,8 @@ describe('MotoristaService', () => {
       .mockResolvedValueOnce([{ tipo: 'COBRANCA', principal: false }])
       .mockResolvedValueOnce([]);
     const lista = await service.listar('m');
+    // Motorista comum: só as entregas em andamento
+    expect(prisma.pedido.findMany.mock.calls[0][0].where.OR).toHaveLength(1);
     expect(lista.map((p) => p.endereco?.tipo ?? null)).toEqual([
       'ENTREGA',
       'PRINCIPAL',
@@ -167,5 +172,65 @@ describe('MotoristaService', () => {
       latitude: null,
       observacao: null,
     });
+  });
+
+  it('motorista comercial também vê os entregues ainda não pagos', async () => {
+    prisma.pedido.findMany.mockResolvedValue([]);
+    await service.listar('m', true);
+    expect(prisma.pedido.findMany.mock.calls[0][0].where.OR[1]).toEqual({
+      status: 'ENTREGUE',
+      statusPagamento: { not: 'PAGO' },
+    });
+  });
+
+  it('motorista comercial registra o pagamento depois da entrega (dinheiro exige foto)', async () => {
+    const HUGO = { id: 'm', papel: 'REVENDEDOR', motorista: true } as any;
+    const foto = { buffer: Buffer.from('x'), mimetype: 'image/jpeg' };
+    const dinheiro = { valor: 50, formaPagamento: 'DINHEIRO', contaBancariaId: 'cx' } as any;
+
+    await expect(
+      service.registrarPagamento('p', { id: 'm', papel: 'MOTORISTA' } as any, dinheiro, foto),
+    ).rejects.toThrow('Só o motorista comercial');
+    await expect(service.registrarPagamento('p', HUGO, dinheiro, foto)).rejects.toThrow(
+      'Confirme a entrega',
+    );
+
+    prisma.pedido.findUnique.mockResolvedValue(
+      pedido({
+        status: 'ENTREGUE',
+        totalFinal: 100,
+        statusPagamento: 'EM_ABERTO',
+        pagamentos: [{ valor: 30 }],
+      }),
+    );
+    await expect(service.registrarPagamento('p', HUGO, dinheiro)).rejects.toThrow(
+      'foto do dinheiro',
+    );
+    await expect(
+      service.registrarPagamento('p', HUGO, dinheiro, {
+        buffer: Buffer.from('x'),
+        mimetype: 'application/pdf',
+      }),
+    ).rejects.toThrow('deve ser uma foto');
+    expect(financeiro.registrarPagamento).not.toHaveBeenCalled();
+
+    const r = await service.registrarPagamento('p', HUGO, dinheiro, foto);
+    expect(financeiro.registrarPagamento).toHaveBeenCalledWith(
+      'p',
+      {
+        valor: 50,
+        formaPagamento: 'DINHEIRO',
+        contaBancariaId: 'cx',
+        observacao: 'Recebido na entrega',
+        comprovanteUrl: '/uploads/a.jpg',
+      },
+      'm',
+      'REVENDEDOR',
+    );
+    expect(r).toMatchObject({ totalFinal: 100, saldoDevedor: 70 });
+
+    // PIX sem foto passa
+    await service.registrarPagamento('p', HUGO, { valor: 70, formaPagamento: 'PIX' } as any);
+    expect(financeiro.registrarPagamento.mock.calls[1][1].comprovanteUrl).toBeUndefined();
   });
 });

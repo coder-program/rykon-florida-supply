@@ -38,7 +38,7 @@ import { Button } from '../components/ui/Button'
 import { Input, Select } from '../components/ui/Input'
 import { AvisosCobranca } from './AvisosCobranca'
 import { ComissoesPage } from './ComissoesPage'
-import { veComissoes } from '../lib/permissoes'
+import { podeAbaFinanceiro } from '../lib/permissoes'
 import { KpiCard } from './financeiro/comum'
 import { ContasPagarAba } from './financeiro/ContasPagarAba'
 import { GastosAba } from './financeiro/GastosAba'
@@ -692,12 +692,12 @@ export const ABAS_FINANCEIRO: Aba[] = [
   },
 ]
 
-// Financeiro em abas (?aba=). As abas novas são só do administrador e do financeiro; o
-// supervisor continua vendo apenas Contas a Receber, como antes
+// Financeiro em abas (?aba=). Administrador e financeiro veem todas; o supervisor,
+// Contas a Receber e Comissões
 export function FinanceiroPage() {
   const { usuario } = useAuth()
   const [params, setParams] = useSearchParams()
-  const abas = veComissoes(usuario?.papel) ? ABAS_FINANCEIRO : ABAS_FINANCEIRO.slice(0, 1)
+  const abas = ABAS_FINANCEIRO.filter((a) => podeAbaFinanceiro(usuario?.papel, a.id))
   const aba = abas.find((a) => a.id === params.get('aba')) ?? abas[0]
 
   return (

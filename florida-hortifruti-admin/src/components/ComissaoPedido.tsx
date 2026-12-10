@@ -13,8 +13,8 @@ import {
 import {
   descreverHistorico,
   numeroPedido,
-  pct,
   STATUS_COMISSAO,
+  taxaComissao,
   tipoRepresentante,
   type HistoricoComissao,
   type LinhaComissao,
@@ -26,7 +26,7 @@ import {
   ComissaoCampos,
   COMISSAO_VAZIA,
   erroComissao,
-  percentualComissao,
+  payloadComissao,
   type ComissaoForm,
 } from './ComissaoCampos'
 
@@ -36,8 +36,21 @@ const OPCOES = ['3', '4', '5']
 
 function formDaComissao(c: LinhaComissao | null): ComissaoForm {
   if (!c) return COMISSAO_VAZIA
+  if (typeof c.valorFixo === 'number') {
+    return {
+      ...COMISSAO_VAZIA,
+      representanteId: c.representante.id,
+      fixo: true,
+      valorFixo: c.valorFixo.toFixed(2).replace('.', ','),
+    }
+  }
   const p = String(c.percentual)
-  return { representanteId: c.representante.id, percentual: p, outro: !OPCOES.includes(p) }
+  return {
+    ...COMISSAO_VAZIA,
+    representanteId: c.representante.id,
+    percentual: p,
+    outro: !OPCOES.includes(p),
+  }
 }
 
 function mensagemErro(e: unknown) {
@@ -46,7 +59,7 @@ function mensagemErro(e: unknown) {
 }
 
 // Comissão do pedido: informações, edição (só administrador), pagamento, estorno e histórico.
-// Só aparece para administrador e financeiro (quem chama confere veComissoes).
+// Só aparece para administrador, financeiro e supervisor (quem chama confere veComissoes).
 export function ComissaoPedido({ pedidoId, valorVenda }: { pedidoId: string; valorVenda: number }) {
   const qc = useQueryClient()
   const [form, setForm] = useState<ComissaoForm | null>(null)
@@ -66,11 +79,7 @@ export function ComissaoPedido({ pedidoId, valorVenda }: { pedidoId: string; val
     qc.invalidateQueries({ queryKey: ['comissoes-historico'] })
   }
   const salvar = useMutation({
-    mutationFn: () =>
-      api.put(`/comissoes/pedido/${pedidoId}`, {
-        representanteId: editando.representanteId || null,
-        percentual: editando.representanteId ? percentualComissao(editando) : undefined,
-      }),
+    mutationFn: () => api.put(`/comissoes/pedido/${pedidoId}`, payloadComissao(editando)),
     onSuccess: () => {
       setForm(null)
       atualizar()
@@ -127,8 +136,8 @@ export function ComissaoPedido({ pedidoId, valorVenda }: { pedidoId: string; val
           <dd>{c.representante.nome}</dd>
           <dt className="text-gray-500">Tipo de representante</dt>
           <dd>{tipoRepresentante(c.representante)}</dd>
-          <dt className="text-gray-500">Percentual de comissão</dt>
-          <dd>{pct(c.percentual)}</dd>
+          <dt className="text-gray-500">Comissão</dt>
+          <dd>{taxaComissao(c)}</dd>
           <dt className="text-gray-500">Base (produtos com desconto, sem entrega)</dt>
           <dd>{formatBRL(c.valorVenda)}</dd>
           <dt className="font-semibold text-gray-700">Valor da comissão</dt>

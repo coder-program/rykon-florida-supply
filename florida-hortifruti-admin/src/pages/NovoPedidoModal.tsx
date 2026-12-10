@@ -12,7 +12,7 @@ import {
   ComissaoCampos,
   COMISSAO_VAZIA,
   erroComissao,
-  percentualComissao,
+  payloadComissao,
 } from '../components/ComissaoCampos'
 import { useAuth } from '../contexts/useAuth'
 import { veComissoes } from '../lib/permissoes'
@@ -122,10 +122,7 @@ export function NovoPedidoModal({ open, onClose }: { open: boolean; onClose: () 
       // Comissão vai à parte (rota só do financeiro); se falhar, o pedido já está criado
       if (!podeComissao || !comissao.representanteId) return { comissaoFalhou: false }
       try {
-        await api.put(`/comissoes/pedido/${pedido.id}`, {
-          representanteId: comissao.representanteId,
-          percentual: percentualComissao(comissao),
-        })
+        await api.put(`/comissoes/pedido/${pedido.id}`, payloadComissao(comissao))
         return { comissaoFalhou: false }
       } catch {
         return { comissaoFalhou: true }

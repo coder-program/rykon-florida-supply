@@ -488,6 +488,10 @@ describe('Novo pedido', () => {
       preencher('Ponto de referência *', 'perto da praça')
       preencher('Nome / Razão Social *', 'Loja da Ana')
       preencher('Telefone *', '11999998888')
+      // Horário de funcionamento: sábado das 07:00 às 12:00
+      fireEvent.click(screen.getByLabelText('Sábado'))
+      fireEvent.change(screen.getByLabelText('Sábado: fecha às'), { target: { value: '12:00' } })
+      fireEvent.change(screen.getByLabelText('Sábado: abre às'), { target: { value: '07:00' } })
 
       fake.quando('POST /clientes', new ErroApi(400, ['CPF', 'repetido']))
       fireEvent.click(screen.getByRole('button', { name: 'Cadastrar' }))
@@ -505,6 +509,7 @@ describe('Novo pedido', () => {
         razaoSocialOuNome: 'Loja da Ana',
         telefone: '(11) 99999-8888',
         endereco: { cidadeId: 'sao', complemento: 'sala 2', principal: true },
+        horarioFuncionamento: [{ dia: 6, abre: '07:00', fecha: '12:00' }],
       })
     })
 

@@ -2,15 +2,14 @@ import { Body, Controller, Get, Param, Post, Put, Query, Request, UseGuards } fr
 import { PapelUsuario } from '@prisma/client';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
-import { Roles, SemSupervisor } from '../common/decorators/roles.decorator';
+import { Roles } from '../common/decorators/roles.decorator';
 import { ComissoesService } from './comissoes.service';
 import { DefinirComissaoDto, EstornarPagamentoDto, PagarComissoesDto } from './dto/comissao.dto';
 
-// Comissões: só administrador e administrativo/financeiro (nem o supervisor)
+// Comissões: administrador, administrativo/financeiro e supervisor
 @Controller('comissoes')
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(PapelUsuario.ADMINISTRADOR, PapelUsuario.ADMINISTRATIVO)
-@SemSupervisor()
+@Roles(PapelUsuario.ADMINISTRADOR, PapelUsuario.ADMINISTRATIVO, PapelUsuario.SUPERVISOR)
 export class ComissoesController {
   constructor(private service: ComissoesService) {}
 

@@ -15,8 +15,8 @@ import {
 import {
   descreverHistorico,
   numeroPedido,
-  pct,
   STATUS_COMISSAO,
+  taxaComissao,
   type HistoricoComissao,
   type LinhaComissao,
 } from '../lib/comissoes'
@@ -434,7 +434,7 @@ export function ComissoesPage({ embutido = false }: { embutido?: boolean }) {
                       <th className="px-3 py-2.5 font-medium">Cliente</th>
                       <th className="px-3 py-2.5 text-right font-medium">Base (sem entrega)</th>
                       <th className="px-3 py-2.5 font-medium">Representante</th>
-                      <th className="px-3 py-2.5 text-right font-medium">Percentual</th>
+                      <th className="px-3 py-2.5 text-right font-medium">Comissão</th>
                       <th className="px-3 py-2.5 text-right font-medium">Valor da comissão</th>
                       <th className="px-3 py-2.5 font-medium">Status</th>
                       <th className="px-3 py-2.5 font-medium">Data do pagamento</th>
@@ -465,7 +465,7 @@ export function ComissoesPage({ embutido = false }: { embutido?: boolean }) {
                           {formatBRL(l.valorVenda)}
                         </td>
                         <td className="px-3 py-2">{l.representante.nome}</td>
-                        <td className="px-3 py-2 text-right">{pct(l.percentual)}</td>
+                        <td className="px-3 py-2 text-right">{taxaComissao(l)}</td>
                         <td className="px-3 py-2 text-right font-semibold whitespace-nowrap">
                           {formatBRL(l.valor)}
                         </td>

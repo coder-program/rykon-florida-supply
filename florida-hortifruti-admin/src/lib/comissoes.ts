@@ -19,6 +19,8 @@ export type LinhaComissao = {
   valorVenda: number
   representante: { id: string; nome: string; papel?: string; tambemMotorista?: boolean }
   percentual: number
+  /** Comissão em valor fixo (R$); null = percentual */
+  valorFixo?: number | null
   valor: number
   valorAtual: number
   status: string
@@ -38,6 +40,13 @@ export type HistoricoComissao = {
 
 export const pct = (n: number) =>
   `${Number(n).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`
+
+/** Como a comissão foi definida: "4,50%" ou "R$ 25,00 (fixo)" */
+export function taxaComissao(c: { percentual?: number; valorFixo?: number | null } | null) {
+  return typeof c?.valorFixo === 'number'
+    ? `${formatBRL(c.valorFixo)} (fixo)`
+    : pct(c?.percentual ?? 0)
+}
 
 export const numeroPedido = (n: number) => `#${String(n).padStart(6, '0')}`
 
@@ -59,7 +68,7 @@ export function descreverHistorico(h: HistoricoComissao) {
   const doPedido = h.pedidoNumero ? ` do pedido ${numeroPedido(h.pedidoNumero)}` : ''
   switch (h.acao) {
     case 'VINCULAR_COMISSAO':
-      return `Representante vinculado${doPedido}: ${d.depois?.representante} (${pct(d.depois?.percentual)})`
+      return `Representante vinculado${doPedido}: ${d.depois?.representante} (${taxaComissao(d.depois)})`
     case 'ALTERAR_COMISSAO': {
       const partes: string[] = []
       if (d.antes?.representante !== d.depois?.representante) {
@@ -67,7 +76,12 @@ export function descreverHistorico(h: HistoricoComissao) {
           `Alterou o representante${doPedido} de ${d.antes?.representante} para ${d.depois?.representante}`,
         )
       }
-      if (d.antes?.percentual !== d.depois?.percentual) {
+      const fixo = typeof d.antes?.valorFixo === 'number' || typeof d.depois?.valorFixo === 'number'
+      if (fixo && taxaComissao(d.antes) !== taxaComissao(d.depois)) {
+        partes.push(
+          `Alterou a comissão${doPedido} de ${taxaComissao(d.antes)} para ${taxaComissao(d.depois)}`,
+        )
+      } else if (!fixo && d.antes?.percentual !== d.depois?.percentual) {
         partes.push(
           `Alterou o percentual${doPedido} de ${pct(d.antes?.percentual)} para ${pct(d.depois?.percentual)}`,
         )
@@ -75,7 +89,7 @@ export function descreverHistorico(h: HistoricoComissao) {
       return partes.join('. ') || `Comissão alterada${doPedido}`
     }
     case 'REMOVER_COMISSAO':
-      return `Comissão removida${doPedido} (era ${d.antes?.representante}, ${pct(d.antes?.percentual)})`
+      return `Comissão removida${doPedido} (era ${d.antes?.representante}, ${taxaComissao(d.antes)})`
     case 'PAGAR_COMISSAO':
       return `Pagamento da comissão${doPedido} registrado: ${formatBRL(d.valor ?? 0)} (${
         FORMA_PAGAMENTO_LABEL[d.formaPagamento] ?? d.formaPagamento

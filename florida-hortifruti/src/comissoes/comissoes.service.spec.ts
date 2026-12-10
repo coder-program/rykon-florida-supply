@@ -124,6 +124,25 @@ describe('ComissoesService', () => {
     ).rejects.toThrow('Estorne o pagamento');
   });
 
+  it('comissão em valor fixo: vale o valor em reais, não o percentual', async () => {
+    prisma.comissaoPedido.findUnique.mockResolvedValue(null);
+    prisma.usuario.findFirst.mockResolvedValue({ nome: 'Hugo' });
+    await service.definir('p1', { representanteId: 'r1', valorFixo: 25 }, ADM);
+    expect(prisma.comissaoPedido.upsert.mock.calls[0][0].create).toMatchObject({
+      percentual: 0,
+      valorFixo: 25,
+    });
+    expect(prisma.logAuditoria.create.mock.calls[0][0].data.detalhes.depois).toEqual({
+      representante: 'Hugo',
+      percentual: 0,
+      valorFixo: 25,
+    });
+
+    prisma.comissaoPedido.findMany.mockResolvedValue([comissao({ percentual: 0, valorFixo: 25 })]);
+    const { itens } = await service.listar();
+    expect(itens[0]).toMatchObject({ valor: 25, valorAtual: 25, valorFixo: 25 });
+  });
+
   it('paga várias comissões de uma vez e bloqueia pagamento duplicado', async () => {
     prisma.comissaoPedido.findMany.mockResolvedValue([comissao()]);
     prisma.comissaoPagamento.create.mockResolvedValue({ id: 'pg' });

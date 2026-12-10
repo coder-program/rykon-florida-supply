@@ -15,6 +15,7 @@ import { api } from '../lib/api'
 import { STATUS_LABEL, textoEndereco } from '../lib/utils'
 import { useAuth } from '../contexts/useAuth'
 import logo from '../assets/logo.png'
+import { Funcionamento } from '../components/Funcionamento'
 
 export function EntregasPage() {
   const { logout, usuario } = useAuth()
@@ -141,6 +142,7 @@ export function EntregasPage() {
 
             <div className="mt-4 rounded-2xl bg-gray-50 px-3 py-3">
               <p className="text-sm font-semibold text-gray-900">{e.cliente?.razaoSocialOuNome}</p>
+              <Funcionamento periodos={e.cliente?.horarioFuncionamento} />
               <div className="mt-2 flex items-start gap-2 text-xs text-gray-500">
                 <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan-700" />
                 <span>{textoEndereco(e.endereco) || 'Sem endereço'}</span>

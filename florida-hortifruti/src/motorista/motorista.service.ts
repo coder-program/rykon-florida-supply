@@ -4,11 +4,18 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { StatusPedido, TipoEntidadeEndereco } from '@prisma/client';
+import {
+  FormaPagamento,
+  PapelUsuario,
+  StatusPagamento,
+  StatusPedido,
+  TipoEntidadeEndereco,
+} from '@prisma/client';
 import { PrismaService } from '../prisma.service';
 import { EnderecosService } from '../enderecos/enderecos.service';
 import { StorageService } from '../common/storage.service';
-import { ConfirmarEntregaMotoristaDto } from '../pedidos/dto/pedido.dto';
+import { ConfirmarEntregaMotoristaDto, PagamentoEntregaDto } from '../pedidos/dto/pedido.dto';
+import { FinanceiroService } from '../financeiro/financeiro.service';
 import { registrarHistoricoStatus } from '../pedidos/historico-status.util';
 import { NotificacoesService } from '../notificacoes/notificacoes.service';
 
@@ -26,6 +33,7 @@ export class MotoristaService {
     private enderecos: EnderecosService,
     private storage: StorageService,
     private notificacoes: NotificacoesService,
+    private financeiro: FinanceiroService,
   ) {}
 
   // Aceita tanto o token puro quanto a URL completa lida da câmera (ex.: .../p/<token>)
@@ -47,10 +55,12 @@ export class MotoristaService {
             nomeFantasia: true,
             telefone: true,
             whatsapp: true,
+            horarioFuncionamento: true,
           },
         },
         itens: { include: { produto: { select: { id: true, nome: true, unidadeVenda: true } } } },
         comprovanteEntrega: true,
+        pagamentos: { select: { valor: true, formaPagamento: true, data: true } },
       },
     });
     if (!pedido) throw new NotFoundException('Entrega não encontrada');
@@ -84,6 +94,21 @@ export class MotoristaService {
         unidadeVenda: i.produto?.unidadeVenda,
         quantidade: Number(i.quantidade),
       })),
+      // Cobrança (só no detalhe): o motorista comercial registra o que recebeu na entrega
+      ...(pedido.pagamentos
+        ? {
+            totalFinal: Number(pedido.totalFinal),
+            statusPagamento: pedido.statusPagamento,
+            saldoDevedor: Math.max(
+              0,
+              Math.round(
+                (Number(pedido.totalFinal) -
+                  pedido.pagamentos.reduce((s: number, p: any) => s + Number(p.valor), 0)) *
+                  100,
+              ) / 100,
+            ),
+          }
+        : {}),
       comprovante: pedido.comprovanteEntrega
         ? {
             nomeRecebedor: pedido.comprovanteEntrega.nomeRecebedor,
@@ -94,9 +119,18 @@ export class MotoristaService {
     };
   }
 
-  async listar(motoristaId: string) {
+  // Motorista comercial também vê os entregues ainda não pagos, para registrar o pagamento
+  async listar(motoristaId: string, comercial = false) {
     const pedidos = await this.prisma.pedido.findMany({
-      where: { entregadorId: motoristaId, status: { in: STATUS_LISTA } },
+      where: {
+        entregadorId: motoristaId,
+        OR: [
+          { status: { in: STATUS_LISTA } },
+          ...(comercial
+            ? [{ status: StatusPedido.ENTREGUE, statusPagamento: { not: StatusPagamento.PAGO } }]
+            : []),
+        ],
+      },
       include: {
         cliente: {
           select: {
@@ -105,6 +139,7 @@ export class MotoristaService {
             nomeFantasia: true,
             telefone: true,
             whatsapp: true,
+            horarioFuncionamento: true,
           },
         },
         itens: { include: { produto: { select: { id: true, nome: true, unidadeVenda: true } } } },
@@ -234,5 +269,47 @@ export class MotoristaService {
       }),
     ]);
     return this.detalhe(id, motoristaId);
+  }
+
+  /**
+   * Pagamento recebido na entrega, só pelo motorista comercial e depois da entrega confirmada.
+   * Em dinheiro, a foto do dinheiro em mãos é obrigatória (fica no pagamento para o financeiro).
+   */
+  async registrarPagamento(
+    id: string,
+    usuario: { id: string; papel: PapelUsuario; motorista?: boolean },
+    dto: PagamentoEntregaDto,
+    arquivo?: { buffer: Buffer; mimetype?: string },
+  ) {
+    if (usuario.papel !== PapelUsuario.REVENDEDOR || !usuario.motorista) {
+      throw new ForbiddenException('Só o motorista comercial registra o pagamento na entrega');
+    }
+    const pedido = await this.garantirPedido(id, usuario.id);
+    if (pedido.status !== StatusPedido.ENTREGUE) {
+      throw new BadRequestException('Confirme a entrega antes de registrar o pagamento');
+    }
+    const temFoto = !!arquivo?.buffer?.length;
+    if (temFoto && !arquivo!.mimetype?.startsWith('image/')) {
+      throw new BadRequestException('O comprovante deve ser uma foto');
+    }
+    if (dto.formaPagamento === FormaPagamento.DINHEIRO && !temFoto) {
+      throw new BadRequestException('Anexe a foto do dinheiro recebido em mãos');
+    }
+    const comprovanteUrl = temFoto
+      ? await this.storage.salvarImagem(arquivo!.buffer, arquivo!.mimetype)
+      : undefined;
+    await this.financeiro.registrarPagamento(
+      id,
+      {
+        valor: dto.valor,
+        formaPagamento: dto.formaPagamento,
+        contaBancariaId: dto.contaBancariaId,
+        observacao: 'Recebido na entrega',
+        comprovanteUrl,
+      },
+      usuario.id,
+      usuario.papel,
+    );
+    return this.detalhe(id, usuario.id);
   }
 }

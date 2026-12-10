@@ -226,11 +226,12 @@ describe('Financeiro em abas', () => {
     responsavel: 'Duda',
   }
 
-  it('supervisor só vê Contas a Receber, sem as abas novas', async () => {
+  it('supervisor vê Contas a Receber e Comissões, sem as outras abas', async () => {
     logar({ id: 's', nome: 'Sup', email: 's@x', papel: 'SUPERVISOR' })
     renderTela(<FinanceiroPage />, { rota: '/?aba=pagar' })
     expect(await screen.findByText('Pedidos, cobranças e recebimentos')).toBeTruthy()
     expect(screen.queryByRole('button', { name: /Contas a Pagar/ })).toBeNull()
+    expect(screen.getByRole('button', { name: /Comissões/ })).toBeTruthy()
     expect(fake.feitas('GET', '/financeiro/contas-a-pagar')).toHaveLength(0)
   })
 

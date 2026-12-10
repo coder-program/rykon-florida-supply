@@ -94,6 +94,48 @@ describe('Lotes', () => {
     expect(await screen.findByText('Nenhum lote encontrado')).toBeTruthy()
   })
 
+  it('um lote com vários produtos, cada um com quantidade e custo', async () => {
+    fake.quando('GET /estoque/lotes/proximo-numero', { numero: '5' })
+    fake.quando('POST /estoque/entrada', {})
+    renderTela(<LotesPage />)
+    fireEvent.click(await screen.findByRole('button', { name: /Novo lote/ }))
+    const modal = janela('Novo lote')
+    await waitFor(() => expect(campo('Nº do lote *', modal).value).toBe('5'))
+    preencher('Data *', '2026-12-10', modal)
+    const p1 = within(modal).getByRole('group', { name: 'Produto 1 do lote' })
+    fireEvent.change(campo('Produto *', p1), { target: { value: 'a' } })
+    preencher('Quantidade (caixas) *', '10', p1)
+    preencher('Valor por caixa *', '2000', p1)
+    fireEvent.click(within(modal).getByRole('button', { name: /Adicionar produto ao lote/ }))
+    const p2 = within(modal).getByRole('group', { name: 'Produto 2 do lote' })
+    fireEvent.change(campo('Produto *', p2), { target: { value: 'b' } })
+    preencher('Quantidade (caixas) *', '4', p2)
+    preencher('Valor por caixa *', '3550', p2)
+    expect(
+      within(modal).getByText(/10\/12 - lote 5 - 4 caixas Uva Vitória - R\$\s35,50/),
+    ).toBeTruthy()
+    // Terceira linha adicionada e removida não vai para a API
+    fireEvent.click(within(modal).getByRole('button', { name: /Adicionar produto ao lote/ }))
+    fireEvent.click(within(modal).getByRole('button', { name: 'Remover produto 3' }))
+    expect(within(modal).queryByRole('group', { name: 'Produto 3 do lote' })).toBeNull()
+
+    await waitFor(() =>
+      expect(within(modal).getAllByRole('option', { name: 'Ceasa' }).length).toBe(1),
+    )
+    fireEvent.change(campo('Fornecedor *', modal), { target: { value: 'f1' } })
+    fireEvent.click(within(modal).getByRole('button', { name: 'Cadastrar lote' }))
+    await waitFor(() => expect(fake.feitas('POST', '/estoque/entrada')).toHaveLength(1))
+    expect(fake.feitas('POST', '/estoque/entrada')[0].data).toEqual({
+      fornecedorId: 'f1',
+      dataLote: '2026-12-10',
+      numeroLote: '5',
+      itens: [
+        { produtoId: 'a', quantidade: 10, valorProduto: 20 },
+        { produtoId: 'b', quantidade: 4, valorProduto: 35.5 },
+      ],
+    })
+  })
+
   it('cadastra lote com número sugerido e erros', async () => {
     let n = 0
     fake.quando('GET /estoque/lotes/proximo-numero', { numero: '3' })

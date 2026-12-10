@@ -20,11 +20,17 @@ export class DefinirComissaoDto {
   @IsString()
   representanteId?: string | null;
 
-  @ValidateIf((o) => !!o.representanteId)
+  @ValidateIf((o) => !!o.representanteId && (o.valorFixo === undefined || o.valorFixo === null))
   @IsNumber({}, { message: 'Informe o percentual da comissão' })
   @Min(0.01, { message: 'O percentual deve ser maior que zero' })
   @Max(100, { message: 'O percentual não pode passar de 100%' })
   percentual?: number;
+
+  // Comissão em valor fixo (R$), no lugar do percentual
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 }, { message: 'Informe o valor fixo da comissão' })
+  @Min(0.01, { message: 'O valor fixo deve ser maior que zero' })
+  valorFixo?: number | null;
 }
 
 export class PagarComissoesDto {
