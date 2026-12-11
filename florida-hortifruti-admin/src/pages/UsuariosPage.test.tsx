@@ -87,6 +87,7 @@ describe('Usuários', () => {
         email: 'val@x',
         papel: 'REVENDEDOR',
         tambemMotorista: false,
+        representante: false,
         senha: 'novaSenha',
       }),
     )
@@ -233,6 +234,7 @@ describe('Usuários', () => {
         nome: 'Marcelo',
         email: 'marcelo@x',
         papel: 'ADMINISTRATIVO',
+        representante: false,
       }),
     )
   })

@@ -56,6 +56,7 @@ describe('Menu lateral', () => {
     renderTela(<Sidebar open={false} onClose={() => {}} />, { rota: '/financeiro' })
     expect(await screen.findByText('Minhas entregas')).toBeTruthy()
     expect(screen.getByText('Usuários')).toBeTruthy()
+    expect(screen.getByText('Lojas')).toBeTruthy()
     expect(screen.getByText('Produtos')).toBeTruthy()
     // Do Financeiro, o supervisor vê Contas a Receber e Comissões; Contato com clientes é só dele
     expect(screen.getByText('Comissões')).toBeTruthy()
@@ -68,6 +69,7 @@ describe('Menu lateral', () => {
     logar({ ...USUARIO, papel: 'ADMINISTRATIVO' })
     renderTela(<Sidebar open={false} onClose={() => {}} />, { rota: '/financeiro?aba=pagar' })
     expect(screen.getByText('Investimentos')).toBeTruthy()
+    expect(screen.getByText('Lojas')).toBeTruthy()
     expect(screen.getByText('Comissões')).toBeTruthy()
     expect(screen.getByText('Contas a Pagar').getAttribute('aria-current')).toBe('page')
     expect(screen.queryByText('Contato com clientes')).toBeNull()
@@ -75,6 +77,7 @@ describe('Menu lateral', () => {
     logar({ ...USUARIO, papel: 'VENDEDOR' })
     renderTela(<Sidebar open={false} onClose={() => {}} />)
     expect(screen.queryByText('Investimentos')).toBeNull()
+    expect(screen.queryByText('Lojas')).toBeNull()
     expect(screen.getByText('Produtos')).toBeTruthy()
   })
 

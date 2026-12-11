@@ -24,15 +24,15 @@ export class LojasController {
     return this.lojasService.findAll();
   }
 
-  // Criar, renomear e desativar loja: só o administrador
+  // Criar, renomear e desativar loja: admins do sistema (o supervisor passa como administrador)
   @Post()
-  @Roles(PapelUsuario.ADMINISTRADOR)
+  @Roles(PapelUsuario.ADMINISTRADOR, PapelUsuario.ADMINISTRATIVO)
   create(@Body() dto: CreateLojaDto) {
     return this.lojasService.create(dto);
   }
 
   @Put(':id')
-  @Roles(PapelUsuario.ADMINISTRADOR)
+  @Roles(PapelUsuario.ADMINISTRADOR, PapelUsuario.ADMINISTRATIVO)
   update(@Param('id') id: string, @Body() dto: UpdateLojaDto) {
     return this.lojasService.update(id, dto);
   }

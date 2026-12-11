@@ -37,9 +37,6 @@ function perfilDoUsuario(u: { papel: string; tambemMotorista?: boolean }) {
 
 const NOME_PERFIL: Record<string, string> = { MOTORISTA_COMERCIAL: 'MOTORISTA COMERCIAL' }
 
-// Perfis que podem ser representante comercial (o revendedor comum não recebe comissão)
-const PAPEIS_REPRESENTANTE = ['VENDEDOR', 'SUPERVISOR', 'MOTORISTA', MOTORISTA_COMERCIAL]
-
 const EMPTY = {
   nome: '',
   email: '',
@@ -659,9 +656,7 @@ export function UsuariosPage() {
               ...((form.papel === 'REVENDEDOR' || form.papel === MOTORISTA_COMERCIAL) && {
                 tambemMotorista: form.papel === MOTORISTA_COMERCIAL,
               }),
-              ...(PAPEIS_REPRESENTANTE.includes(form.papel) && {
-                representante: form.representante,
-              }),
+              representante: form.representante,
               cpf: form.cpf.trim() || undefined,
               dataNascimento: form.dataNascimento || undefined,
               telefone: form.telefone.trim() || undefined,
@@ -752,17 +747,16 @@ export function UsuariosPage() {
                 vende como revendedor, com as mesmas regras e restrições.
               </p>
             )}
-            {PAPEIS_REPRESENTANTE.includes(form.papel) && (
-              <label className="flex items-center gap-2 text-sm text-gray-700 sm:col-span-2">
-                <input
-                  type="checkbox"
-                  checked={form.representante}
-                  onChange={(e) => set('representante', e.target.checked)}
-                  className="h-4 w-4 accent-green-600"
-                />
-                Representante comercial (recebe comissão sobre as vendas)
-              </label>
-            )}
+            {/* Qualquer usuário pode ser representante; o admin faz a vinculação */}
+            <label className="flex items-center gap-2 text-sm text-gray-700 sm:col-span-2">
+              <input
+                type="checkbox"
+                checked={form.representante}
+                onChange={(e) => set('representante', e.target.checked)}
+                className="h-4 w-4 accent-green-600"
+              />
+              Representante comercial (recebe comissão sobre as vendas)
+            </label>
             {escolheLojas && (
               <fieldset className="sm:col-span-2">
                 <legend className="mb-1 text-xs font-medium text-gray-700">

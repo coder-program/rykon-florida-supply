@@ -65,10 +65,8 @@ const ABAS_FINANCEIRO = [
   { id: 'resumo', label: 'Resumo Financeiro' },
 ]
 
-// Só administrador e administrativo/financeiro
-const SO_FINANCEIRO = ['/usuarios', '/investimentos']
-// Cadastro de lojas: só o administrador
-const SO_ADMIN = ['/lojas']
+// Só os admins do sistema: administrador, administrativo/financeiro e supervisor
+const SO_FINANCEIRO = ['/usuarios', '/investimentos', '/lojas']
 
 const PEDIDOS_VISTOS_STORAGE_KEY = 'admin-menu-pedidos-vistos-em'
 
@@ -166,13 +164,11 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
             .filter((item) =>
               permitidas
                 ? permitidas.includes(item.to)
-                : SO_ADMIN.includes(item.to)
-                  ? usuario?.papel === 'ADMINISTRADOR'
-                  : SO_FINANCEIRO.includes(item.to)
-                    ? isFinanceiro
-                    : item.to === '/contatos'
-                      ? veContatos(usuario?.papel)
-                      : true,
+                : SO_FINANCEIRO.includes(item.to)
+                  ? isFinanceiro
+                  : item.to === '/contatos'
+                    ? veContatos(usuario?.papel)
+                    : true,
             )
             .map(({ to, icon: Icon, label }) => (
               <div key={to}>

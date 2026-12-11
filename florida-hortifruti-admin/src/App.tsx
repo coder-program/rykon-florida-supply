@@ -29,7 +29,7 @@ import { rotasPermitidas, veComissoes, veContatos } from './lib/permissoes'
 
 const qc = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 30_000 } } })
 
-// Telas só do administrador e do administrativo/financeiro
+// Telas só dos admins: administrador, administrativo/financeiro e supervisor
 function SomenteFinanceiroRoute({ children }: { children: ReactNode }) {
   const { isFinanceiro } = useAuth()
   if (!isFinanceiro) return <Navigate to="/" replace />
@@ -37,13 +37,6 @@ function SomenteFinanceiroRoute({ children }: { children: ReactNode }) {
 }
 
 // Comissões: só administrador e administrativo/financeiro (nem o supervisor)
-// Cadastro de lojas: só o administrador
-function SomenteAdminRoute({ children }: { children: ReactNode }) {
-  const { usuario } = useAuth()
-  if (usuario?.papel !== 'ADMINISTRADOR') return <Navigate to="/" replace />
-  return <>{children}</>
-}
-
 function SomenteComissoesRoute({ children }: { children: ReactNode }) {
   const { usuario } = useAuth()
   if (!veComissoes(usuario?.papel)) return <Navigate to="/" replace />
@@ -109,9 +102,9 @@ export default function App() {
                 <Route
                   path="/lojas"
                   element={
-                    <SomenteAdminRoute>
+                    <SomenteFinanceiroRoute>
                       <LojasPage />
-                    </SomenteAdminRoute>
+                    </SomenteFinanceiroRoute>
                   }
                 />
                 {/* Comissões virou aba do Financeiro; o endereço antigo continua funcionando */}

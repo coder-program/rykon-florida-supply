@@ -15,15 +15,10 @@ import {
 } from './comissoes.calc';
 import { DefinirComissaoDto, PagarComissoesDto } from './dto/comissao.dto';
 
-// Representante: marcado no cadastro e vendedor, supervisor, motorista ou motorista comercial
-// (revendedor que também é motorista). O revendedor comum não recebe comissão.
+// Representante: qualquer usuário ativo marcado no cadastro (o admin decide quem recebe comissão)
 const REPRESENTANTE = {
   ativo: true,
   representante: true,
-  OR: [
-    { papel: { in: [PapelUsuario.VENDEDOR, PapelUsuario.SUPERVISOR, PapelUsuario.MOTORISTA] } },
-    { papel: PapelUsuario.REVENDEDOR, tambemMotorista: true },
-  ],
 } satisfies Prisma.UsuarioWhereInput;
 
 export type FiltroComissoes = {

@@ -231,6 +231,6 @@ describe('ComissoesService', () => {
     await service.representantes();
     const where = prisma.usuario.findMany.mock.calls[1][0].where;
     expect(where.representante).toBe(true);
-    expect(where.OR).toContainEqual({ papel: 'REVENDEDOR', tambemMotorista: true });
+    expect(where).toEqual({ ativo: true, representante: true });
   });
 });
