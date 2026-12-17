@@ -48,7 +48,7 @@ export class PagarParcelaDto {
   @IsEnum(FormaPagamento, { message: 'Informe a forma de pagamento' })
   formaPagamento: FormaPagamento;
 
-  // Foto do comprovante (data URL de imagem)
+  // Comprovante (data URL de imagem ou PDF)
   @IsOptional()
   @IsString()
   comprovante?: string;

@@ -17,7 +17,13 @@ export class StorageService {
   }
 
   async salvarImagem(buffer: Buffer, mime = 'image/jpeg'): Promise<string> {
-    const ext = mime.includes('png') ? 'png' : mime.includes('webp') ? 'webp' : 'jpg';
+    const ext = mime.includes('pdf')
+      ? 'pdf'
+      : mime.includes('png')
+        ? 'png'
+        : mime.includes('webp')
+          ? 'webp'
+          : 'jpg';
     const nome = `${randomUUID()}.${ext}`;
     const endpoint = this.config.get<string>('S3_ENDPOINT');
     const bucket = this.config.get<string>('S3_BUCKET');
@@ -32,10 +38,15 @@ export class StorageService {
     return `/uploads/comprovantes/${nome}`;
   }
 
-  async salvarDataUrl(dataUrl: string): Promise<string> {
-    const match = dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
-    if (!match) throw new Error('Imagem inválida');
+  /** Imagem em data URL; PDF só onde o chamador permite (comprovante de conta a pagar) */
+  async salvarDataUrl(dataUrl: string, aceitaPdf = false): Promise<string> {
+    const match = dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+|application\/pdf);base64,(.+)$/);
+    const pdf = match?.[1] === 'application/pdf';
+    if (!match || (pdf && !aceitaPdf)) throw new Error('Imagem inválida');
     const buffer = Buffer.from(match[2], 'base64');
+    if (pdf && buffer.subarray(0, 5).toString('latin1') !== '%PDF-') {
+      throw new Error('PDF inválido');
+    }
     return this.salvarImagem(buffer, match[1]);
   }
 

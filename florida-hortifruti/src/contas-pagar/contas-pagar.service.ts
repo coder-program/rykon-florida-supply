@@ -380,9 +380,9 @@ export class ContasPagarService {
     if (!dto.comprovante) throw new BadRequestException('Anexe o comprovante do pagamento');
     let comprovanteUrl: string;
     try {
-      comprovanteUrl = await this.storage.salvarDataUrl(dto.comprovante);
+      comprovanteUrl = await this.storage.salvarDataUrl(dto.comprovante, true);
     } catch {
-      throw new BadRequestException('Comprovante inválido: envie uma foto ou imagem');
+      throw new BadRequestException('Comprovante inválido: envie uma foto, imagem ou PDF');
     }
     return {
       pagoEm,

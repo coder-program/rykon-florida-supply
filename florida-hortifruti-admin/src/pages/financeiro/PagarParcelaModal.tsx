@@ -15,7 +15,19 @@ import { Button } from '../../components/ui/Button'
 import { Input, Select } from '../../components/ui/Input'
 import { descricaoParcela, mensagemErro } from './comum'
 
-/** Foto do comprovante (obrigatória em todo pagamento), reduzida antes de enviar */
+// O corpo da API aceita 6 MB; em base64 o arquivo cresce ~1/3
+const PDF_MAX = 4 * 1024 * 1024
+
+function lerArquivo(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader()
+    r.onload = () => resolve(r.result as string)
+    r.onerror = () => reject(r.error)
+    r.readAsDataURL(file)
+  })
+}
+
+/** Comprovante (obrigatório em todo pagamento): foto reduzida antes de enviar, ou PDF */
 export function ComprovanteInput({
   value,
   onChange,
@@ -27,25 +39,37 @@ export function ComprovanteInput({
   return (
     <div className="space-y-1">
       <label className="block text-xs font-medium text-gray-700">
-        Comprovante * (foto ou imagem)
+        Comprovante * (foto, imagem ou PDF)
         <input
           type="file"
-          accept="image/*"
+          accept="image/*,application/pdf"
           className="mt-1 block w-full text-sm text-gray-600 file:mr-3 file:rounded-lg file:border-0 file:bg-gray-100 file:px-3 file:py-2 file:text-sm"
           onChange={async (e) => {
             const file = e.target.files?.[0]
             setErro('')
             if (!file) return onChange('')
+            if (file.type === 'application/pdf' && file.size > PDF_MAX) {
+              setErro('PDF muito grande (máximo 4 MB).')
+              return onChange('')
+            }
             try {
-              onChange(await comprimirFoto(file))
+              onChange(
+                file.type === 'application/pdf'
+                  ? await lerArquivo(file)
+                  : await comprimirFoto(file),
+              )
             } catch {
-              setErro('Não foi possível ler a imagem. Envie uma foto (JPG ou PNG).')
+              setErro('Não foi possível ler o arquivo. Envie uma foto (JPG ou PNG) ou um PDF.')
               onChange('')
             }
           }}
         />
       </label>
-      {value && <img src={value} alt="Prévia do comprovante" className="h-24 rounded border" />}
+      {value.startsWith('data:application/pdf') ? (
+        <p className="text-xs text-gray-600">PDF anexado</p>
+      ) : (
+        value && <img src={value} alt="Prévia do comprovante" className="h-24 rounded border" />
+      )}
       {erro && <p className="text-xs text-red-600">{erro}</p>}
     </div>
   )

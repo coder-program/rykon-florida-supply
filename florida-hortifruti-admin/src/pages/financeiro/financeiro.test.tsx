@@ -25,11 +25,11 @@ vi.mock('exceljs', () => ({
   },
 }))
 
-// Foto do comprovante: o jsdom não desenha imagem; PDF continua falhando como no navegador
+// Foto do comprovante: o jsdom não desenha imagem; HEIC falha como no navegador
 vi.mock('../../components/MarcarEntregueModal', async (original) => ({
   ...(await original<object>()),
   comprimirFoto: async (f: File) => {
-    if (f.type === 'application/pdf') throw new Error('não é imagem')
+    if (f.type === 'image/heic') throw new Error('não abre')
     return 'data:image/jpeg;base64,AA'
   },
 }))
@@ -194,8 +194,8 @@ describe('Nova conta e gasto', () => {
     digitar(campo('Data do pagamento *'), '2026-12-01')
     digitar(campo('Forma de pagamento *'), 'DINHEIRO')
     // Arquivo que o navegador não consegue abrir como imagem: sem comprovante não lança
-    anexarComprovante(document.body, 'application/pdf')
-    expect(await screen.findByText(/Não foi possível ler a imagem/)).toBeTruthy()
+    anexarComprovante(document.body, 'image/heic')
+    expect(await screen.findByText(/Não foi possível ler o arquivo/)).toBeTruthy()
     expect(screen.getByText('Anexe o comprovante do pagamento.')).toBeTruthy()
     expect(
       (screen.getByRole('button', { name: 'Lançar gasto' }) as HTMLButtonElement).disabled,
@@ -381,14 +381,16 @@ describe('Detalhe da conta', () => {
     const pagar = await screen.findByRole('button', { name: /Confirmar pagamento de/ })
     // Sem comprovante não paga
     expect((pagar as HTMLButtonElement).disabled).toBe(true)
-    anexarComprovante(janela('Registrar pagamento'))
+    // PDF vai como está, sem passar pela compressão de foto
+    anexarComprovante(janela('Registrar pagamento'), 'application/pdf')
+    expect(await screen.findByText('PDF anexado')).toBeTruthy()
     await waitFor(() => expect((pagar as HTMLButtonElement).disabled).toBe(false))
     fireEvent.click(pagar)
     await waitFor(() =>
       expect(fake.feitas('POST', '/financeiro/parcelas/p2/pagar')).toHaveLength(1),
     )
     expect(fake.feitas('POST', '/financeiro/parcelas/p2/pagar')[0].data.comprovante).toBe(
-      'data:image/jpeg;base64,AA',
+      'data:application/pdf;base64,eA==',
     )
   })
 

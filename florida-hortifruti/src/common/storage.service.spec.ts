@@ -43,6 +43,12 @@ describe('StorageService', () => {
       `data:image/png;base64,${Buffer.from('oi').toString('base64')}`,
     );
     expect(readFileSync(join(dir, url.replace('/uploads/', ''))).toString()).toBe('oi');
+
+    // PDF só quando o chamador aceita, e tem que ser PDF de verdade
+    const pdf = (c: string) => `data:application/pdf;base64,${Buffer.from(c).toString('base64')}`;
+    await expect(s.salvarDataUrl(pdf('%PDF-1.4 x'))).rejects.toThrow('Imagem inválida');
+    await expect(s.salvarDataUrl(pdf('<html>'), true)).rejects.toThrow('PDF inválido');
+    expect(await s.salvarDataUrl(pdf('%PDF-1.4 x'), true)).toMatch(/\.pdf$/);
   });
 
   it('envia para o S3 quando configurado', async () => {
