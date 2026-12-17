@@ -218,6 +218,21 @@ describe('início', () => {
     expect(localStorage.getItem(TOKEN_KEY)).toBeNull()
   })
 
+  it('novo pedido começa zerado; rascunho com produtos só é descartado com confirmação', () => {
+    logar({ ...USUARIO, papel: 'REVENDEDOR' })
+    const rascunho = { clienteId: 'c1', itens: [{ produtoId: 'a' }] }
+    salvarRascunho(rascunho)
+    const confirmar = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    renderTela(<HomePage />)
+    fireEvent.click(screen.getByText('Novo Pedido'))
+    expect(screen.getByTestId('rota').textContent).toBe('/')
+    expect(carregarRascunho()).toEqual(rascunho)
+    confirmar.mockReturnValue(true)
+    fireEvent.click(screen.getByText('Novo Pedido'))
+    expect(screen.getByTestId('rota').textContent).toBe('/pedido/novo')
+    expect(carregarRascunho()).toBeNull()
+  })
+
   it('meta batida e formatos de lista da API', async () => {
     logar()
     fake.quando('GET /metas/hoje', {

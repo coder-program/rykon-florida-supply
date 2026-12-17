@@ -4,7 +4,7 @@ import { Boxes, Plus, LogOut, RefreshCw, PhoneCall, RotateCcw, Target } from 'lu
 import { api } from '../lib/api'
 import { useAuth } from '../contexts/useAuth'
 import { formatBRL, formatDate, statusPedidoVisivel } from '../lib/utils'
-import { carregarRascunho } from '../lib/draft'
+import { carregarRascunho, limparRascunho } from '../lib/draft'
 import logo from '../assets/logo.png'
 import { Paginacao } from '../components/Paginacao'
 import { usePaginado } from '../lib/usePaginado'
@@ -27,7 +27,20 @@ export function HomePage() {
   // Revendedor: pedidos, devoluções e estoque em caixas; sem a meta da empresa
   const revendedor = usuario?.papel === 'REVENDEDOR'
   const navigate = useNavigate()
-  const temRascunho = !!carregarRascunho()
+  const rascunho = carregarRascunho<{ itens?: unknown[] }>()
+
+  // "Novo Pedido" começa do zero; para retomar o anterior existe o "Rascunho salvo"
+  function novoPedido() {
+    if (
+      rascunho?.itens?.length &&
+      !window.confirm(
+        'Existe um rascunho com produtos. Descartar e começar um pedido novo? Para continuar o rascunho, cancele e toque em "Rascunho salvo".',
+      )
+    )
+      return
+    limparRascunho()
+    navigate('/pedido/novo')
+  }
 
   const {
     data: pedidos = [],
@@ -111,7 +124,7 @@ export function HomePage() {
       <div className="relative z-10 px-4 -mt-5">
         <button
           type="button"
-          onClick={() => navigate('/pedido/novo')}
+          onClick={novoPedido}
           className="w-full cursor-pointer bg-white shadow-lg rounded-2xl px-5 py-4 flex items-center gap-4 border-2 border-ember active:scale-95 transition"
         >
           <div className="w-12 h-12 bg-ember rounded-xl flex items-center justify-center shrink-0">
@@ -223,7 +236,7 @@ export function HomePage() {
       )}
 
       {/* Rascunho pendente */}
-      {temRascunho && (
+      {rascunho && (
         <div className="px-4 mt-3">
           <button
             type="button"
