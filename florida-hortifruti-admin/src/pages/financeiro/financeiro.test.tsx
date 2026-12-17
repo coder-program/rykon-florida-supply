@@ -12,6 +12,7 @@ import { GastosAba } from './GastosAba'
 import { FluxoCaixaAba } from './FluxoCaixaAba'
 import { ResumoAba } from './ResumoAba'
 import { ContasBancariasAba, lerValor } from './ContasBancariasAba'
+import { buscaParcela, Rosca } from './comum'
 
 vi.mock('exceljs', () => ({
   default: {
@@ -23,6 +24,21 @@ vi.mock('exceljs', () => ({
     },
   },
 }))
+
+// Foto do comprovante: o jsdom não desenha imagem; PDF continua falhando como no navegador
+vi.mock('../../components/MarcarEntregueModal', async (original) => ({
+  ...(await original<object>()),
+  comprimirFoto: async (f: File) => {
+    if (f.type === 'application/pdf') throw new Error('não é imagem')
+    return 'data:image/jpeg;base64,AA'
+  },
+}))
+
+function anexarComprovante(dentro: HTMLElement = document.body, tipo = 'image/jpeg') {
+  fireEvent.change(campo(/Comprovante/, dentro), {
+    target: { files: [new File(['x'], 'comprovante', { type: tipo })] },
+  })
+}
 
 /** Campo pelo texto do rótulo (os rótulos do projeto não usam htmlFor) */
 function campo(rotulo: string | RegExp, dentro: HTMLElement = document.body) {
@@ -73,10 +89,38 @@ beforeEach(() => {
     .quando('GET /financeiro/centros-custo', [{ id: 'cc1', nome: 'Administrativo', ativo: true }])
     .quando('GET /fornecedores', [{ id: 'f1', nome: 'Imobiliária Central' }])
     .quando('POST /financeiro/despesas', { id: 'novo' })
+    .quando('POST /financeiro/despesas/possiveis-duplicadas', [])
 })
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
+})
+
+describe('busca e gráfico', () => {
+  it('busca por fornecedor, descrição e valor em qualquer formato', () => {
+    const p = {
+      ...parcela(),
+      valor: 7875.49,
+      fornecedor: { id: 'f', nome: 'Bricks Capital' },
+    } as any
+    for (const termo of ['', 'bricks', 'GALPÃO', '7.875,49', '7875,49', '7875.49'])
+      expect(buscaParcela(p, termo)).toBe(true)
+    expect(buscaParcela(p, 'embalagem')).toBe(false)
+  })
+
+  it('categoria "Outros" não aparece duas vezes na legenda', () => {
+    renderTela(
+      <Rosca
+        titulo="Gastos"
+        grupos={[
+          ...Array.from({ length: 9 }, (_, i) => ({ nome: `Cat ${i}`, valor: 100 - i })),
+          { nome: 'Outros', valor: 50 },
+        ]}
+      />,
+    )
+    expect(screen.getAllByText('Outros')).toHaveLength(1)
+    expect(screen.queryByText('Cat 7')).toBeNull()
+  })
 })
 
 describe('Nova conta e gasto', () => {
@@ -149,21 +193,85 @@ describe('Nova conta e gasto', () => {
     digitar(campo('Valor pago *'), '17970')
     digitar(campo('Data do pagamento *'), '2026-12-01')
     digitar(campo('Forma de pagamento *'), 'DINHEIRO')
-    // Arquivo que o navegador não consegue abrir como imagem
-    URL.createObjectURL = vi.fn(() => {
-      throw new Error('não é imagem')
-    })
-    fireEvent.change(campo(/Comprovante/), {
-      target: { files: [new File(['x'], 'nota.pdf', { type: 'application/pdf' })] },
-    })
+    // Arquivo que o navegador não consegue abrir como imagem: sem comprovante não lança
+    anexarComprovante(document.body, 'application/pdf')
     expect(await screen.findByText(/Não foi possível ler a imagem/)).toBeTruthy()
+    expect(screen.getByText('Anexe o comprovante do pagamento.')).toBeTruthy()
+    expect(
+      (screen.getByRole('button', { name: 'Lançar gasto' }) as HTMLButtonElement).disabled,
+    ).toBe(true)
 
+    anexarComprovante()
+    await waitFor(() =>
+      expect(
+        (screen.getByRole('button', { name: 'Lançar gasto' }) as HTMLButtonElement).disabled,
+      ).toBe(false),
+    )
     fireEvent.click(screen.getByRole('button', { name: 'Lançar gasto' }))
     await waitFor(() => expect(fake.feitas('POST', '/financeiro/despesas')).toHaveLength(1))
+    expect(fake.feitas('POST', '/financeiro/despesas/possiveis-duplicadas')[0].data).toEqual({
+      fornecedorId: 'f1',
+      itens: [{ valor: 179.7, data: '2026-12-01' }],
+    })
     expect(fake.feitas('POST', '/financeiro/despesas')[0].data).toMatchObject({
       parcelas: [{ valor: 179.7, vencimento: '2026-12-01' }],
-      pagamento: { data: '2026-12-01', formaPagamento: 'DINHEIRO' },
+      pagamento: {
+        data: '2026-12-01',
+        formaPagamento: 'DINHEIRO',
+        comprovante: 'data:image/jpeg;base64,AA',
+      },
     })
+  })
+
+  it('fatura detalhada por categoria: a soma dos itens tem que bater com o total', async () => {
+    renderTela(<DespesaModal modo="conta" onClose={() => {}} />)
+    await preencherDados()
+    digitar(campo('Valor total *'), '30000')
+    digitar(campo('Vencimento *'), '2026-12-20')
+    fireEvent.click(screen.getByLabelText(/Detalhar por categoria/))
+    digitar(screen.getByLabelText('Categoria do item 1'), 'c1')
+    digitar(screen.getByLabelText('Descrição do item 1'), 'Posto')
+    digitar(screen.getByLabelText('Valor do item 1'), '10000')
+    expect(screen.getByText(/A soma dos itens \(R\$\s100,00\) deve ser igual/)).toBeTruthy()
+    const salvar = screen.getByRole('button', { name: 'Salvar conta' }) as HTMLButtonElement
+    expect(salvar.disabled).toBe(true)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Adicionar item' }))
+    digitar(screen.getByLabelText('Categoria do item 2'), 'c1')
+    digitar(screen.getByLabelText('Valor do item 2'), '20000')
+    await waitFor(() => expect(salvar.disabled).toBe(false))
+    fireEvent.click(salvar)
+    await waitFor(() => expect(fake.feitas('POST', '/financeiro/despesas')).toHaveLength(1))
+    expect(fake.feitas('POST', '/financeiro/despesas')[0].data.itens).toEqual([
+      { categoriaId: 'c1', descricao: 'Posto', valor: 100 },
+      { categoriaId: 'c1', descricao: null, valor: 200 },
+    ])
+  })
+
+  it('avisa possível duplicata e só lança se confirmar', async () => {
+    const confirmar = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    fake.quando('POST /financeiro/despesas/possiveis-duplicadas', [
+      {
+        descricao: 'Embalagens',
+        numero: 1,
+        totalParcelas: 3,
+        valor: 300,
+        vencimento: '2026-12-10T15:00:00Z',
+        pagoEm: null,
+      },
+    ])
+    renderTela(<DespesaModal modo="conta" onClose={() => {}} />)
+    await preencherDados()
+    digitar(campo('Valor total *'), '30000')
+    digitar(campo('Vencimento *'), '2026-12-10')
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar conta' }))
+    await waitFor(() => expect(confirmar).toHaveBeenCalled())
+    expect(confirmar.mock.calls[0][0]).toMatch(/Embalagens \(1\/3\)/)
+    expect(fake.feitas('POST', '/financeiro/despesas')).toHaveLength(0)
+
+    confirmar.mockReturnValue(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar conta' }))
+    await waitFor(() => expect(fake.feitas('POST', '/financeiro/despesas')).toHaveLength(1))
   })
 })
 
@@ -240,8 +348,6 @@ describe('Detalhe da conta', () => {
     expect(screen.getByText(/Estornou o pagamento da parcela 1 .*pago em duplicidade/)).toBeTruthy()
     expect(screen.getByText('OUTRA')).toBeTruthy()
     expect(screen.getByText('ver comprovante')).toBeTruthy()
-    // Tem parcela paga: não pode excluir
-    expect(screen.queryByRole('button', { name: 'Excluir' })).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: 'Editar' }))
     // A categoria inativa que a conta já usa continua na lista
@@ -272,29 +378,68 @@ describe('Detalhe da conta', () => {
     )
 
     fireEvent.click(screen.getByRole('button', { name: 'Pagar' }))
-    fireEvent.click(await screen.findByRole('button', { name: /Confirmar pagamento de/ }))
+    const pagar = await screen.findByRole('button', { name: /Confirmar pagamento de/ })
+    // Sem comprovante não paga
+    expect((pagar as HTMLButtonElement).disabled).toBe(true)
+    anexarComprovante(janela('Registrar pagamento'))
+    await waitFor(() => expect((pagar as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(pagar)
     await waitFor(() =>
       expect(fake.feitas('POST', '/financeiro/parcelas/p2/pagar')).toHaveLength(1),
     )
+    expect(fake.feitas('POST', '/financeiro/parcelas/p2/pagar')[0].data.comprovante).toBe(
+      'data:image/jpeg;base64,AA',
+    )
   })
 
-  it('conta sem parcela paga pode ser excluída; erro aparece na tela', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
-    fake
-      .quando('GET /financeiro/despesas/:id', {
-        ...detalhe,
-        parcelas: [detalhe.parcelas[1]],
-        historico: [],
-      })
-      .quando('DELETE /financeiro/despesas/:id', new ErroApi(400, ['Não deu', 'tente de novo']))
+  it('exclui com escolha do escopo; paga pede estorno antes; erro aparece na tela', async () => {
+    fake.quando('DELETE /financeiro/parcelas/:id', new ErroApi(400, ['Não deu', 'tente de novo']))
     const onClose = vi.fn()
     renderTela(<DespesaDetalheModal id="d1" onClose={onClose} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Excluir' }))
-    expect(await screen.findByText('Não deu tente de novo')).toBeTruthy()
+    await screen.findByText('Cadastrou a conta')
 
-    fake.quando('DELETE /financeiro/despesas/:id', { ok: true })
-    fireEvent.click(screen.getByRole('button', { name: 'Excluir' }))
+    // Parcela 1 está paga: primeiro o estorno, com motivo
+    fireEvent.click(screen.getAllByRole('button', { name: 'Excluir' })[0])
+    let modal = janela('Excluir lançamento')
+    expect(within(modal).getByText(/Estorne o pagamento antes de excluir/)).toBeTruthy()
+    digitar(campo('Motivo do estorno *', modal), 'lançado errado')
+    fireEvent.click(within(modal).getByRole('button', { name: 'Estornar pagamento' }))
+    await waitFor(() =>
+      expect(fake.feitas('POST', '/financeiro/parcelas/p1/estornar')[0]?.data).toEqual({
+        motivo: 'lançado errado',
+      }),
+    )
+    expect(await within(modal).findByText(/Agora confirme a exclusão/)).toBeTruthy()
+
+    // Série toda; o erro da API aparece e o detalhe continua aberto
+    fireEvent.click(within(modal).getByRole('radio', { name: 'A série toda' }))
+    fireEvent.click(within(modal).getByRole('button', { name: 'Excluir' }))
+    expect(await within(modal).findByText('Não deu tente de novo')).toBeTruthy()
+    expect(fake.feitas('DELETE', '/financeiro/parcelas/p1')[0].params).toEqual({ escopo: 'SERIE' })
+
+    // Conta inteira excluída: o detalhe fecha junto
+    fake.quando('DELETE /financeiro/parcelas/:id', { ok: true, contaExcluida: true })
+    fireEvent.click(within(modal).getByRole('button', { name: 'Excluir' }))
     await waitFor(() => expect(onClose).toHaveBeenCalled())
+  })
+
+  it('excluir só uma parcela mantém o detalhe aberto', async () => {
+    fake.quando('DELETE /financeiro/parcelas/:id', { ok: true, contaExcluida: false })
+    const onClose = vi.fn()
+    renderTela(<DespesaDetalheModal id="d1" onClose={onClose} />)
+    await screen.findByText('Cadastrou a conta')
+    fireEvent.click(screen.getAllByRole('button', { name: 'Excluir' })[1])
+    const modal = janela('Excluir lançamento')
+    expect(within(modal).getByRole('radio', { name: 'Só esta parcela' })).toHaveProperty(
+      'checked',
+      true,
+    )
+    fireEvent.click(within(modal).getByRole('button', { name: 'Excluir' }))
+    await waitFor(() => expect(fake.feitas('DELETE', '/financeiro/parcelas/p2')).toHaveLength(1))
+    expect(fake.feitas('DELETE', '/financeiro/parcelas/p2')[0].params).toEqual({
+      escopo: 'PARCELA',
+    })
+    expect(onClose).not.toHaveBeenCalled()
   })
 })
 
@@ -383,11 +528,17 @@ describe('Abas do financeiro', () => {
     await screen.findByText('Pagamento da compra de estoque', { selector: 'h2' })
     let modal = janela('Pagamento da compra de estoque')
     expect(await within(modal).findByText('Conta principal (Cora)')).toBeTruthy()
-    digitar(campo('Conta bancária', modal), 'cora')
+    digitar(campo('Conta bancária *', modal), 'cora')
     fireEvent.click(within(modal).getByRole('button', { name: 'Cancelar' }))
     fireEvent.click(screen.getByRole('button', { name: 'Registrar pagamento' }))
     modal = janela('Pagamento da compra de estoque')
-    digitar(campo('Conta bancária', modal), 'cora')
+    // Com conta cadastrada, a conta é obrigatória
+    await within(modal).findByText('Conta principal (Cora)')
+    expect(
+      (within(modal).getByRole('button', { name: 'Confirmar pagamento' }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true)
+    digitar(campo('Conta bancária *', modal), 'cora')
     fireEvent.click(within(modal).getByRole('button', { name: 'Confirmar pagamento' }))
     await waitFor(() =>
       expect(fake.feitas('PATCH', '/estoque/compras/e1/pagamento')[0]?.data).toMatchObject({
@@ -562,12 +713,14 @@ describe('Abas do financeiro', () => {
       aReceber: total(45280, 112),
       receberVencido: total(3550, 5),
       aPagar: total(29330.61, 24),
+      aPagarPeriodo: total(5100, 4),
       pagarVencido: total(3680, 15),
       aPagar7dias: total(3574, 9),
       aPagar30dias: total(10921, 33),
       gastos: total(25175.69, 76),
       gastosPorCategoria: [{ nome: 'Aluguel', valor: 25175.69 }],
       comissoesPendentes: total(3554.32, 18),
+      comissoesPendentesPeriodo: total(248.84, 25),
       entradas: 78650,
       saidas: 84861.3,
       saldo: -6211.3,
@@ -596,6 +749,13 @@ describe('Abas do financeiro', () => {
     expect(screen.getByText(/R\$\s8\.000,00 a receber/)).toBeTruthy()
     expect(screen.getByText('Aluguel do galpão')).toBeTruthy()
     expect(screen.getByText('A vencer (30 dias)')).toBeTruthy()
+    // No período e todas as datas lado a lado
+    expect(screen.getByText('R$ 5.100,00')).toBeTruthy()
+    expect(screen.getByText(/4 conta\(s\) · Todas as datas: R\$\s29\.330,61 \(24\)/)).toBeTruthy()
+    expect(screen.getByText('R$ 248,84')).toBeTruthy()
+    expect(
+      screen.getByText(/25 comissão\(ões\) · Todas as datas: R\$\s3\.554,32 \(18\)/),
+    ).toBeTruthy()
   })
 
   it('resumo sem contas a vencer', async () => {
@@ -603,12 +763,14 @@ describe('Abas do financeiro', () => {
       aReceber: total(0, 0),
       receberVencido: total(0, 0),
       aPagar: total(0, 0),
+      aPagarPeriodo: total(0, 0),
       pagarVencido: total(0, 0),
       aPagar7dias: total(0, 0),
       aPagar30dias: total(0, 0),
       gastos: total(0, 0),
       gastosPorCategoria: [],
       comissoesPendentes: total(0, 0),
+      comissoesPendentesPeriodo: total(0, 0),
       entradas: 0,
       saidas: 0,
       saldo: 0,
@@ -629,6 +791,61 @@ describe('Abas do financeiro', () => {
     renderTela(<ResumoAba />)
     expect(await screen.findByText('Nenhuma conta a vencer.')).toBeTruthy()
     expect(screen.getByText('Sem movimentos no período.')).toBeTruthy()
+  })
+
+  it('contas bancárias: vincula lançamentos antigos sem conta', async () => {
+    const lanc = (id: string, fonte: string, tipo: string, data: string, valor: number) => ({
+      id,
+      fonte,
+      tipo,
+      data,
+      valor,
+      origem: tipo === 'ENTRADA' ? 'Recebimentos de pedidos' : 'Contas e gastos',
+      descricao: `Lançamento ${id}`,
+      formaPagamento: 'PIX',
+    })
+    fake
+      .quando('GET /financeiro/contas-bancarias', {
+        contas: [
+          {
+            id: 'cora',
+            nome: 'Cora',
+            banco: 'Cora',
+            ativo: true,
+            saldoInicial: 0,
+            dataSaldoInicial: '2026-12-01',
+            saldo: 0,
+          },
+        ],
+        semConta: -100,
+        consolidado: -100,
+      })
+      .quando('GET /financeiro/transferencias', [])
+      .quando('GET /financeiro/lancamentos-sem-conta', [
+        lanc('r1', 'PAGAMENTO_PEDIDO', 'ENTRADA', '2026-12-05T15:00:00Z', 500),
+        lanc('p1', 'PARCELA', 'SAIDA', '2026-11-20T15:00:00Z', 600),
+      ])
+      .quando('POST /financeiro/lancamentos-sem-conta/atribuir', { atualizados: 1 })
+    renderTela(<ContasBancariasAba />)
+    const abrir = screen.getByRole('button', { name: /Vincular lançamentos sem conta/ })
+    await waitFor(() => expect((abrir as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(abrir)
+    const modal = janela('Vincular lançamentos sem conta')
+    expect(await within(modal).findByText('Lançamento r1')).toBeTruthy()
+
+    // Filtro de saídas + "marcar todos" marca só a saída
+    digitar(campo('Tipo', modal), 'SAIDA')
+    expect(within(modal).queryByText('Lançamento r1')).toBeNull()
+    fireEvent.click(within(modal).getByLabelText('Marcar todos os listados'))
+    digitar(campo('Vincular à conta *', modal), 'cora')
+    fireEvent.click(within(modal).getByRole('button', { name: /Vincular 1 lançamento/ }))
+    await waitFor(() =>
+      expect(fake.feitas('POST', '/financeiro/lancamentos-sem-conta/atribuir')[0]?.data).toEqual({
+        contaBancariaId: 'cora',
+        lancamentos: [{ fonte: 'PARCELA', id: 'p1' }],
+      }),
+    )
+    expect(await within(modal).findByText('1 lançamento(s) vinculado(s).')).toBeTruthy()
   })
 
   it('contas bancárias: saldos, nova conta, edição, transferência e estorno', async () => {

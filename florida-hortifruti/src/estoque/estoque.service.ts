@@ -297,6 +297,14 @@ export class EstoqueService {
     // Mesmo registro para o Estoque e para Contas a Pagar: pagar em um atualiza o outro
     const compra = await this.prisma.compraEstoque.findUnique({ where: { id } });
     if (!compra) throw new NotFoundException('Compra não encontrada');
+    // Mesmo critério dos recebimentos: sem nenhuma conta cadastrada, segue aceitando
+    if (
+      dto.pago &&
+      !dto.contaBancariaId &&
+      (await this.prisma.contaBancaria.count({ where: { ativo: true } })) > 0
+    ) {
+      throw new BadRequestException('Selecione a conta bancária de onde saiu o pagamento');
+    }
     // Meio-dia UTC: a data não "volta um dia" no fuso de Brasília
     const dataPagamento = dto.pago
       ? dto.dataPagamento

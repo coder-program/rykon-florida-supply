@@ -1053,6 +1053,7 @@ model CategoriaDespesa {
   ativo    Boolean   @default(true)
   criadoEm DateTime  @default(now())
   despesas Despesa[]
+  itens    ItemDespesa[]
 
   // Loja dona do registro: preenchida e filtrada pelo PrismaService (common/loja-contexto)
   // shortcut: default "" só para o create não exigir o campo; vazio falha na FK se o filtro não preencher
@@ -1098,6 +1099,8 @@ model Despesa {
   criadoEm        DateTime         @default(now())
 
   parcelas ParcelaDespesa[]
+  // Detalhe por categoria (ex.: fatura do cartão); sem itens, a conta toda fica na categoria dela
+  itens    ItemDespesa[]
 
   // Loja dona do registro: preenchida e filtrada pelo PrismaService (common/loja-contexto)
   // shortcut: default "" só para o create não exigir o campo; vazio falha na FK se o filtro não preencher
@@ -1107,6 +1110,27 @@ model Despesa {
   @@index([lojaId])
   @@index([categoriaId])
   @@map("despesas")
+}
+
+// Item da conta numa categoria (fatura do cartão: cada compra na sua). A soma dos itens é o
+// total da conta; cada parcela paga é dividida entre as categorias na mesma proporção.
+model ItemDespesa {
+  id          String           @id @default(uuid())
+  despesaId   String
+  despesa     Despesa          @relation(fields: [despesaId], references: [id], onDelete: Cascade)
+  categoriaId String
+  categoria   CategoriaDespesa @relation(fields: [categoriaId], references: [id])
+  descricao   String?
+  valor       Decimal          @db.Decimal(12, 2)
+
+  // Loja dona do registro: preenchida e filtrada pelo PrismaService (common/loja-contexto)
+  // shortcut: default "" só para o create não exigir o campo; vazio falha na FK se o filtro não preencher
+  lojaId String @default("")
+  loja   Loja   @relation(fields: [lojaId], references: [id])
+
+  @@index([lojaId])
+  @@index([despesaId])
+  @@map("itens_despesa")
 }
 
 model ParcelaDespesa {
@@ -1250,6 +1274,7 @@ model Loja {
   centroCustos                CentroCusto[]
   despesas                    Despesa[]
   parcelaDespesas             ParcelaDespesa[]
+  itemDespesas                ItemDespesa[]
   contaBancarias              ContaBancaria[]
   transferenciaBancarias      TransferenciaBancaria[]
   conciliacaos                Conciliacao[]

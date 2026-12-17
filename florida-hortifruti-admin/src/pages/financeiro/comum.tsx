@@ -125,6 +125,22 @@ export function mensagemErro(e: unknown) {
 }
 
 /** Rótulo "Aluguel (2/3)" quando a conta tem mais de uma parcela */
+/** Busca por fornecedor, descrição e valor (aceita 7.875,49, 7875,49 ou 7875.49) */
+export function buscaParcela(p: Parcela, termo: string) {
+  const t = termo.trim().toLowerCase()
+  if (!t) return true
+  const texto = [
+    p.descricao,
+    p.fornecedor?.nome ?? '',
+    formatBRL(p.valor),
+    p.valor.toFixed(2),
+    p.valor.toFixed(2).replace('.', ','),
+  ]
+    .join(' ')
+    .toLowerCase()
+  return texto.includes(t)
+}
+
 export function descricaoParcela(p: Pick<Parcela, 'descricao' | 'numero' | 'totalParcelas'>) {
   return p.totalParcelas > 1 ? `${p.descricao} (${p.numero}/${p.totalParcelas})` : p.descricao
 }
@@ -174,14 +190,16 @@ export function Rosca({
   icone?: any
 }) {
   const total = grupos.reduce((s, g) => s + g.valor, 0)
-  // Até 7 fatias; o resto vira "Outros"
-  const fatias =
-    grupos.length > 8
-      ? [
-          ...grupos.slice(0, 7),
-          { nome: 'Outros', valor: grupos.slice(7).reduce((s, g) => s + g.valor, 0) },
-        ]
-      : grupos
+  // Até 8 fatias; passando disso, o resto vira "Outros" junto com a categoria "Outros" (se
+  // existir), para não aparecer duas vezes na legenda
+  const categoriaOutros = grupos.filter((g) => g.nome === 'Outros')
+  const demais = grupos.filter((g) => g.nome !== 'Outros')
+  const resto = demais.length + categoriaOutros.length > 8 ? demais.slice(7) : []
+  const valorOutros = [...categoriaOutros, ...resto].reduce((s, g) => s + g.valor, 0)
+  const fatias = [
+    ...demais.slice(0, demais.length - resto.length),
+    ...(categoriaOutros.length || resto.length ? [{ nome: 'Outros', valor: valorOutros }] : []),
+  ]
   const gradiente = fatias
     .map((g, i) => {
       const antes = fatias.slice(0, i).reduce((s, x) => s + x.valor, 0)

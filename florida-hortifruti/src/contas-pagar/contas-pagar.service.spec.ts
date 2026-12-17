@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { criarPrismaMock, type PrismaMock } from '../test-utils/prisma-mock';
-import { ContasPagarService, situacaoParcela, valorCompra } from './contas-pagar.service';
+import {
+  ContasPagarService,
+  ratearPorCategoria,
+  situacaoParcela,
+  valorCompra,
+} from './contas-pagar.service';
 
 describe('regras de contas a pagar', () => {
   it('situação da parcela pelo dia de Brasília e valor da compra de estoque', () => {
@@ -15,6 +20,24 @@ describe('regras de contas a pagar', () => {
         itens: [{ valorProdutoInformado: 100 }, { valorProdutoInformado: 50.25 }],
       }),
     ).toBe(165.75);
+  });
+});
+
+describe('fatura detalhada por categoria', () => {
+  const item = (nome: string, valor: number) => ({ valor, categoria: { nome } });
+  it('divide o pagamento na proporção dos itens; centavo que sobra vai no último', () => {
+    expect(ratearPorCategoria(100, 'Cartão', [])).toEqual([{ nome: 'Cartão', valor: 100 }]);
+    expect(
+      ratearPorCategoria(100, 'Cartão', [item('Combustível', 1), item('Alimentação', 2)]),
+    ).toEqual([
+      { nome: 'Combustível', valor: 33.33 },
+      { nome: 'Alimentação', valor: 66.67 },
+    ]);
+    // Fatura paga em 2x: cada parcela vai metade para cada categoria
+    expect(ratearPorCategoria(50, 'Cartão', [item('A', 60), item('B', 40)])).toEqual([
+      { nome: 'A', valor: 30 },
+      { nome: 'B', valor: 20 },
+    ]);
   });
 });
 
@@ -57,13 +80,172 @@ describe('ContasPagarService', () => {
     expect(prisma.logAuditoria.create.mock.calls[0][0].data.acao).toBe('LANCAR_GASTO');
   });
 
+  it('conta com itens: soma tem que bater com o total e os itens são gravados', async () => {
+    prisma.categoriaDespesa.findUnique.mockResolvedValue({ id: 'cartao' });
+    prisma.categoriaDespesa.count.mockResolvedValueOnce(1).mockResolvedValueOnce(2);
+    prisma.despesa.create.mockResolvedValue({ id: 'd1', descricao: 'Fatura' });
+    const dto = (itens: { categoriaId: string; valor: number }[]) =>
+      ({
+        descricao: 'Fatura dezembro',
+        categoriaId: 'cartao',
+        parcelas: [{ valor: 300, vencimento: '2026-12-20' }],
+        itens,
+      }) as any;
+    await expect(
+      service.criarDespesa(dto([{ categoriaId: 'comb', valor: 100 }]), 'u1'),
+    ).rejects.toThrow('deve ser igual ao total');
+    await service.criarDespesa(
+      dto([
+        { categoriaId: 'comb', valor: 100 },
+        { categoriaId: 'alim', valor: 200 },
+      ]),
+      'u1',
+    );
+    expect(prisma.despesa.create.mock.calls[0][0].data.itens.create).toEqual([
+      { categoriaId: 'comb', descricao: null, valor: 100 },
+      { categoriaId: 'alim', descricao: null, valor: 200 },
+    ]);
+  });
+
+  it('editar conta troca os itens; sem itens no pedido, mantém os que existem', async () => {
+    prisma.categoriaDespesa.findUnique.mockResolvedValue({ id: 'cartao' });
+    prisma.categoriaDespesa.count.mockResolvedValue(1);
+    prisma.despesa.findUnique.mockResolvedValue({
+      id: 'd1',
+      descricao: 'Fatura',
+      parcelas: [{ valor: 300 }],
+      itens: [],
+      categoria: { nome: 'Cartão' },
+      registradoPor: { nome: 'Ana' },
+    });
+    prisma.logAuditoria.findMany.mockResolvedValue([]);
+    const base = { descricao: 'Fatura', categoriaId: 'cartao' };
+    await service.editarDespesa('d1', { ...base, itens: [{ categoriaId: 'x', valor: 300 }] }, 'u');
+    expect(prisma.despesa.update.mock.calls[0][0].data.itens).toEqual({
+      deleteMany: {},
+      create: [{ categoriaId: 'x', descricao: null, valor: 300 }],
+    });
+    await service.editarDespesa('d1', base, 'u');
+    expect(prisma.despesa.update.mock.calls[1][0].data.itens).toBeUndefined();
+  });
+
   it('não paga a mesma parcela duas vezes', async () => {
     prisma.parcelaDespesa.findUnique.mockResolvedValue({ id: 'p', pagoEm: null, valor: 10 });
     prisma.parcelaDespesa.updateMany.mockResolvedValue({ count: 0 });
-    await expect(service.pagarParcela('p', { formaPagamento: 'PIX' } as any, 'u1')).rejects.toThrow(
-      'já foi paga',
-    );
+    await expect(
+      service.pagarParcela(
+        'p',
+        { formaPagamento: 'PIX', comprovante: 'data:image/png;base64,AA' } as any,
+        'u1',
+      ),
+    ).rejects.toThrow('já foi paga');
     expect(prisma.logAuditoria.create).not.toHaveBeenCalled();
+  });
+
+  it('não paga sem comprovante', async () => {
+    prisma.parcelaDespesa.findUnique.mockResolvedValue({ id: 'p', pagoEm: null, valor: 10 });
+    await expect(service.pagarParcela('p', { formaPagamento: 'PIX' } as any, 'u1')).rejects.toThrow(
+      'comprovante',
+    );
+    expect(prisma.parcelaDespesa.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('vincula lançamentos sem conta sem mexer nos que já têm conta', async () => {
+    prisma.contaBancaria.findUnique.mockResolvedValue({ id: 'cora', nome: 'Cora', ativo: true });
+    for (const m of ['pagamentoPedido', 'investimento', 'parcelaDespesa', 'comissaoPagamento'])
+      (prisma as any)[m].updateMany.mockResolvedValue({ count: 0 });
+    prisma.pagamentoPedido.updateMany.mockResolvedValue({ count: 2 });
+    prisma.parcelaDespesa.updateMany.mockResolvedValue({ count: 1 });
+    prisma.compraEstoque.updateMany.mockResolvedValue({ count: 0 });
+    prisma.devolucaoInvestimento.updateMany.mockResolvedValue({ count: 0 });
+    const r = await service.atribuirConta(
+      'cora',
+      [
+        { fonte: 'PAGAMENTO_PEDIDO', id: 'r1' },
+        { fonte: 'PAGAMENTO_PEDIDO', id: 'r2' },
+        { fonte: 'PARCELA', id: 'p1' },
+      ],
+      'u1',
+    );
+    expect(r).toEqual({ atualizados: 3 });
+    expect(prisma.pagamentoPedido.updateMany.mock.calls[0][0]).toEqual({
+      where: { id: { in: ['r1', 'r2'] }, contaBancariaId: null },
+      data: { contaBancariaId: 'cora' },
+    });
+    expect(prisma.parcelaDespesa.updateMany.mock.calls[0][0].where.id.in).toEqual(['p1']);
+    expect(prisma.logAuditoria.create.mock.calls[0][0].data.acao).toBe(
+      'ATRIBUIR_CONTA_LANCAMENTOS',
+    );
+
+    prisma.contaBancaria.findUnique.mockResolvedValue({ id: 'velha', ativo: false });
+    await expect(service.atribuirConta('velha', [], 'u1')).rejects.toThrow('não encontrada');
+  });
+
+  it('lembrete traz as contas em aberto que vencem hoje e amanhã', async () => {
+    prisma.parcelaDespesa.findMany.mockResolvedValue([]);
+    await service.lembretesVencimento();
+    const where = prisma.parcelaDespesa.findMany.mock.calls[0][0].where;
+    expect(where.pagoEm).toBeNull();
+    // Do começo de hoje ao fim de amanhã (Brasília): 48h menos 1ms
+    expect(where.vencimento.lte.getTime() - where.vencimento.gte.getTime()).toBe(2 * 864e5 - 1);
+  });
+
+  describe('excluir parcela', () => {
+    const venc = new Date('2026-12-01T15:00:00Z');
+    const parcelas = (pagas: number[] = []) =>
+      [1, 2, 3].map((numero) => ({
+        id: `p${numero}`,
+        numero,
+        valor: 100,
+        vencimento: venc,
+        pagoEm: pagas.includes(numero) ? venc : null,
+      }));
+    const preparar = (alvo: number, pagas: number[] = []) => {
+      const lista = parcelas(pagas);
+      prisma.parcelaDespesa.findUnique.mockResolvedValue({ ...lista[alvo - 1], despesaId: 'd' });
+      prisma.despesa.findUnique.mockResolvedValue({
+        id: 'd',
+        descricao: 'Embalagens',
+        parcelas: lista,
+      });
+    };
+
+    it('esta e as seguintes: apaga 2 e 3 e renumera a que sobra', async () => {
+      preparar(2);
+      expect(await service.excluirParcela('p2', 'SEGUINTES', 'u1')).toEqual({
+        ok: true,
+        contaExcluida: false,
+      });
+      expect(prisma.parcelaDespesa.deleteMany.mock.calls[0][0].where.id.in).toEqual(['p2', 'p3']);
+      expect(prisma.parcelaDespesa.update.mock.calls[0][0]).toEqual({
+        where: { id: 'p1' },
+        data: { numero: 1 },
+      });
+      expect(prisma.logAuditoria.create.mock.calls[0][0].data.acao).toBe('EXCLUIR_PARCELA_CONTA');
+    });
+
+    it('só esta: renumera as outras em sequência', async () => {
+      preparar(1);
+      await service.excluirParcela('p1', 'PARCELA', 'u1');
+      expect(prisma.parcelaDespesa.update.mock.calls.map((c: any) => c[0].data.numero)).toEqual([
+        1, 2,
+      ]);
+    });
+
+    it('série toda apaga a conta', async () => {
+      preparar(2);
+      expect((await service.excluirParcela('p2', 'SERIE', 'u1')).contaExcluida).toBe(true);
+      expect(prisma.despesa.delete).toHaveBeenCalledWith({ where: { id: 'd' } });
+    });
+
+    it('parcela paga no escopo exige estorno; fora do escopo não atrapalha', async () => {
+      preparar(2, [3]);
+      await expect(service.excluirParcela('p2', 'SEGUINTES', 'u1')).rejects.toThrow('Estorne');
+      preparar(2, [3]);
+      await expect(service.excluirParcela('p2', 'PARCELA', 'u1')).resolves.toMatchObject({
+        ok: true,
+      });
+    });
   });
 
   it('não exclui conta com parcela paga', async () => {
@@ -115,6 +297,7 @@ describe('ContasPagarService', () => {
           despesa: {
             descricao: 'Aluguel',
             categoria: { nome: 'Aluguel' },
+            itens: [],
             _count: { parcelas: 1 },
           },
         },

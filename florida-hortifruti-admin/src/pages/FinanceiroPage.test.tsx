@@ -7,6 +7,11 @@ import { logar, renderTela } from '../test/render'
 import { FinanceiroPage } from './FinanceiroPage'
 
 const doc = vi.hoisted(() => ({ salvos: [] as string[], tabela: vi.fn() }))
+// Foto do comprovante: o jsdom não desenha imagem
+vi.mock('../components/MarcarEntregueModal', async (original) => ({
+  ...(await original<object>()),
+  comprimirFoto: async () => 'data:image/jpeg;base64,AA',
+}))
 vi.mock('jspdf', () => ({
   jsPDF: class {
     setFontSize() {}
@@ -269,12 +274,19 @@ describe('Financeiro em abas', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Contas a Pagar/ }))
     expect(await screen.findByText('Aluguel do galpão (1/3)')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Pagar' }))
-    fireEvent.click(screen.getByRole('button', { name: /Confirmar pagamento de/ }))
+    const comprovante = screen.getByText(/Comprovante/, { selector: 'label' })
+    fireEvent.change(comprovante.querySelector('input')!, {
+      target: { files: [new File(['x'], 'comprovante.jpg', { type: 'image/jpeg' })] },
+    })
+    const confirmar = screen.getByRole('button', { name: /Confirmar pagamento de/ })
+    await waitFor(() => expect((confirmar as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(confirmar)
     await waitFor(() =>
       expect(fake.feitas('POST', '/financeiro/parcelas/pc1/pagar')).toHaveLength(1),
     )
     expect(fake.feitas('POST', '/financeiro/parcelas/pc1/pagar')[0].data).toMatchObject({
       formaPagamento: 'PIX',
+      comprovante: 'data:image/jpeg;base64,AA',
     })
 
     fireEvent.click(screen.getByRole('button', { name: /Fluxo de Caixa/ }))

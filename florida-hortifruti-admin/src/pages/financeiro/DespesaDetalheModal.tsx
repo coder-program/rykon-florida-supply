@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, resolveAssetUrl } from '../../lib/api'
 import {
@@ -13,8 +13,9 @@ import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { Input, MoneyInput } from '../../components/ui/Input'
 import { mensagemErro, SITUACAO_PARCELA } from './comum'
-import { CamposDespesa, dadosParaApi, type DadosDespesa } from './DespesaModal'
+import { CamposDespesa, dadosParaApi, erroItens, type DadosDespesa } from './DespesaModal'
 import { PagarParcelaModal, type ParcelaAPagar } from './PagarParcelaModal'
+import { CHAVES_FINANCEIRO, ExcluirParcelaModal, type ParcelaAExcluir } from './ExcluirParcelaModal'
 
 type Detalhe = {
   id: string
@@ -29,6 +30,13 @@ type Detalhe = {
   fornecedor: { nome: string } | null
   registradoPor: string
   criadoEm: string
+  itens?: {
+    id: string
+    categoriaId: string
+    categoria: string
+    descricao: string | null
+    valor: number
+  }[]
   parcelas: {
     id: string
     numero: number
@@ -50,6 +58,7 @@ const ACOES: Record<string, string> = {
   EDITAR_PARCELA_CONTA: 'Alterou valor/vencimento da parcela',
   PAGAR_PARCELA_CONTA: 'Registrou o pagamento da parcela',
   ESTORNAR_PARCELA_CONTA: 'Estornou o pagamento da parcela',
+  EXCLUIR_PARCELA_CONTA: 'Excluiu parcela(s)',
 }
 
 function descreverHistorico(h: Detalhe['historico'][number]) {
@@ -69,9 +78,23 @@ const paraForm = (d: Detalhe): DadosDespesa => ({
   fornecedorId: d.fornecedorId ?? '',
   responsavel: d.responsavel ?? '',
   observacao: d.observacao ?? '',
+  itens: (d.itens ?? []).map((i) => ({
+    categoriaId: i.categoriaId,
+    descricao: i.descricao ?? '',
+    valor: i.valor,
+  })),
 })
 
-export function DespesaDetalheModal({ id, onClose }: { id: string | null; onClose: () => void }) {
+export function DespesaDetalheModal({
+  id,
+  editar,
+  onClose,
+}: {
+  id: string | null
+  // Aberto pelo botão "Editar" da lista: já começa no formulário
+  editar?: boolean
+  onClose: () => void
+}) {
   const qc = useQueryClient()
   const [editando, setEditando] = useState<DadosDespesa | null>(null)
   const [parcelaEditando, setParcelaEditando] = useState<{
@@ -80,6 +103,7 @@ export function DespesaDetalheModal({ id, onClose }: { id: string | null; onClos
     vencimento: string
   } | null>(null)
   const [pagando, setPagando] = useState<ParcelaAPagar | null>(null)
+  const [excluindo, setExcluindo] = useState<ParcelaAExcluir | null>(null)
 
   const { data: d, isLoading } = useQuery<Detalhe>({
     queryKey: ['financeiro-despesa', id],
@@ -87,16 +111,13 @@ export function DespesaDetalheModal({ id, onClose }: { id: string | null; onClos
     enabled: !!id,
   })
 
+  useEffect(() => {
+    if (editar && d && d.id === id) setEditando(paraForm(d))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editar, d?.id, id])
+
   const atualizar = () => {
-    for (const k of [
-      'financeiro-despesa',
-      'financeiro-pagar',
-      'financeiro-gastos',
-      'financeiro-fluxo',
-      'financeiro-resumo-geral',
-    ]) {
-      qc.invalidateQueries({ queryKey: [k] })
-    }
+    for (const k of CHAVES_FINANCEIRO) qc.invalidateQueries({ queryKey: [k] })
   }
   const salvar = useMutation({
     mutationFn: () => api.put(`/financeiro/despesas/${id}`, dadosParaApi(editando!)),
@@ -121,25 +142,17 @@ export function DespesaDetalheModal({ id, onClose }: { id: string | null; onClos
       api.post(`/financeiro/parcelas/${v.parcelaId}/estornar`, { motivo: v.motivo }),
     onSuccess: atualizar,
   })
-  const excluir = useMutation({
-    mutationFn: () => api.delete(`/financeiro/despesas/${id}`),
-    onSuccess: () => {
-      atualizar()
-      fechar()
-    },
-  })
-  const erro = [salvar, salvarParcela, estornar, excluir].find((m) => m.error)?.error
+  const erro = [salvar, salvarParcela, estornar].find((m) => m.error)?.error
 
   function fechar() {
     setEditando(null)
     setParcelaEditando(null)
-    for (const m of [salvar, salvarParcela, estornar, excluir]) m.reset()
+    for (const m of [salvar, salvarParcela, estornar]) m.reset()
     onClose()
   }
 
   const total = d?.parcelas.reduce((s, p) => s + p.valor, 0) ?? 0
   const pago = d?.parcelas.filter((p) => p.pagoEm).reduce((s, p) => s + p.valor, 0) ?? 0
-  const temPaga = d?.parcelas.some((p) => p.pagoEm)
 
   return (
     <>
@@ -156,7 +169,10 @@ export function DespesaDetalheModal({ id, onClose }: { id: string | null; onClos
                   salvar.mutate()
                 }}
               >
-                <CamposDespesa value={editando} onChange={setEditando} />
+                <CamposDespesa value={editando} onChange={setEditando} total={total} />
+                {erroItens(editando.itens, total) && (
+                  <p className="text-xs text-gray-500">{erroItens(editando.itens, total)}</p>
+                )}
                 <div className="flex justify-end gap-2">
                   <Button
                     type="button"
@@ -170,7 +186,10 @@ export function DespesaDetalheModal({ id, onClose }: { id: string | null; onClos
                     type="submit"
                     size="sm"
                     disabled={
-                      salvar.isPending || !editando.descricao.trim() || !editando.categoriaId
+                      salvar.isPending ||
+                      !editando.descricao.trim() ||
+                      !editando.categoriaId ||
+                      !!erroItens(editando.itens, total)
                     }
                   >
                     Salvar
@@ -196,6 +215,21 @@ export function DespesaDetalheModal({ id, onClose }: { id: string | null; onClos
                       <dd>{d.observacao}</dd>
                     </>
                   )}
+                  {!!d.itens?.length && (
+                    <>
+                      <dt className="text-gray-500">Por categoria</dt>
+                      <dd>
+                        <ul className="space-y-0.5">
+                          {d.itens.map((i) => (
+                            <li key={i.id}>
+                              {i.categoria}
+                              {i.descricao ? ` · ${i.descricao}` : ''}: {formatBRL(i.valor)}
+                            </li>
+                          ))}
+                        </ul>
+                      </dd>
+                    </>
+                  )}
                   <dt className="text-gray-500">Total / pago</dt>
                   <dd>
                     {formatBRL(total)} / <span className="text-green-700">{formatBRL(pago)}</span>
@@ -209,19 +243,6 @@ export function DespesaDetalheModal({ id, onClose }: { id: string | null; onClos
                   <Button size="sm" variant="secondary" onClick={() => setEditando(paraForm(d))}>
                     Editar
                   </Button>
-                  {!temPaga && (
-                    <Button
-                      size="sm"
-                      variant="danger"
-                      disabled={excluir.isPending}
-                      onClick={() => {
-                        if (window.confirm('Excluir esta conta e todas as parcelas?'))
-                          excluir.mutate()
-                      }}
-                    >
-                      Excluir
-                    </Button>
-                  )}
                 </div>
               </div>
             )}
@@ -311,6 +332,19 @@ export function DespesaDetalheModal({ id, onClose }: { id: string | null; onClos
                             </Button>
                           </>
                         )}
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() =>
+                            setExcluindo({
+                              ...p,
+                              descricao: d.descricao,
+                              totalParcelas: d.parcelas.length,
+                            })
+                          }
+                        >
+                          Excluir
+                        </Button>
                       </div>
                     </div>
                     {parcelaEditando?.id === p.id && (
@@ -386,6 +420,12 @@ export function DespesaDetalheModal({ id, onClose }: { id: string | null; onClos
         )}
       </Modal>
       <PagarParcelaModal parcela={pagando} onClose={() => setPagando(null)} />
+      <ExcluirParcelaModal
+        parcela={excluindo}
+        onClose={() => setExcluindo(null)}
+        // Se a conta inteira sumiu, o detalhe fecha junto
+        onExcluida={(contaExcluida) => contaExcluida && fechar()}
+      />
     </>
   )
 }

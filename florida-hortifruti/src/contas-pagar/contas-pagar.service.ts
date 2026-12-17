@@ -9,14 +9,22 @@ import { PrismaService } from '../prisma.service';
 import { StorageService } from '../common/storage.service';
 import { dataEfetiva, hojeEmBrasilia } from '../common/data-efetiva';
 import { STATUS_FORA_DAS_VENDAS } from '../common/vendas';
-import { valorDaComissaoPedido } from '../comissoes/comissoes.calc';
-import { ContaBancariaDto, FonteMovimento, TransferenciaDto } from './dto/conta-bancaria.dto';
+import { ComissoesService } from '../comissoes/comissoes.service';
+import {
+  ContaBancariaDto,
+  FONTES_ATRIBUIVEIS,
+  FonteAtribuivel,
+  FonteMovimento,
+  TransferenciaDto,
+} from './dto/conta-bancaria.dto';
 import {
   CriarDespesaDto,
   DadosDespesaDto,
   EditarParcelaDto,
+  EscopoExclusao,
   NomeCadastroDto,
   PagarParcelaDto,
+  PossiveisDuplicadasDto,
 } from './dto/despesa.dto';
 
 type Periodo = { inicio?: string; fim?: string };
@@ -59,6 +67,7 @@ const INCLUDE_PARCELA = {
   despesa: {
     include: {
       categoria: true,
+      itens: { select: { valor: true, categoria: { select: { nome: true } } } },
       centroCusto: true,
       fornecedor: { select: { id: true, nome: true } },
       _count: { select: { parcelas: true } },
@@ -68,6 +77,28 @@ const INCLUDE_PARCELA = {
 } satisfies Prisma.ParcelaDespesaInclude;
 
 type ParcelaCompleta = Prisma.ParcelaDespesaGetPayload<{ include: typeof INCLUDE_PARCELA }>;
+
+/**
+ * Valor pago dividido entre as categorias dos itens da conta, na proporção de cada item
+ * (o centavo que sobra vai no último). Sem itens, tudo na categoria da conta.
+ */
+export function ratearPorCategoria(
+  valor: number,
+  categoria: string,
+  itens: { valor: Prisma.Decimal | number; categoria: { nome: string } }[],
+) {
+  const totalItens = itens.reduce((s, i) => s + n(i.valor), 0);
+  if (!itens.length || totalItens <= 0) return [{ nome: categoria, valor: centavos(valor) }];
+  let restante = centavos(valor);
+  return itens.map((i, idx) => {
+    const parte = idx === itens.length - 1 ? restante : centavos((valor * n(i.valor)) / totalItens);
+    restante = centavos(restante - parte);
+    return { nome: i.categoria.nome, valor: parte };
+  });
+}
+
+const categoriasDaParcela = (p: ParcelaCompleta) =>
+  ratearPorCategoria(n(p.valor), p.despesa.categoria.nome, p.despesa.itens);
 
 function linhaParcela(p: ParcelaCompleta, hoje: string) {
   const d = p.despesa;
@@ -120,6 +151,8 @@ export type Movimento = {
   // Aportes, devoluções de aporte, reembolsos e transferências não são receita de vendas
   // nem entram no resultado operacional
   operacional: boolean;
+  // Conta detalhada por categoria (fatura do cartão): o valor dividido entre elas
+  categorias?: { nome: string; valor: number }[];
 };
 
 const sinal = (m: Movimento) => (m.tipo === 'ENTRADA' ? m.valor : -m.valor);
@@ -230,6 +263,21 @@ export class ContasPagarService {
     };
   }
 
+  /** Contas em aberto que vencem hoje ou amanhã: lembrete no topo do sistema do financeiro */
+  async lembretesVencimento() {
+    const hoje = hojeEmBrasilia();
+    const amanha = diaBR(new Date(diaMeioDia(hoje).getTime() + 864e5));
+    const parcelas = await this.prisma.parcelaDespesa.findMany({
+      where: { pagoEm: null, vencimento: { gte: inicioDoDia(hoje), lte: fimDoDia(amanha) } },
+      include: INCLUDE_PARCELA,
+      orderBy: [{ vencimento: 'asc' }, { numero: 'asc' }],
+    });
+    return parcelas.map((p) => ({
+      ...linhaParcela(p, hoje),
+      venceHoje: diaBR(p.vencimento) === hoje,
+    }));
+  }
+
   async despesa(id: string) {
     const d = await this.prisma.despesa.findUnique({
       where: { id },
@@ -239,6 +287,7 @@ export class ContasPagarService {
         fornecedor: { select: { id: true, nome: true } },
         registradoPor: { select: { nome: true } },
         parcelas: { orderBy: { numero: 'asc' }, include: { pagoPor: { select: { nome: true } } } },
+        itens: { include: { categoria: { select: { nome: true } } } },
       },
     });
     if (!d) throw new NotFoundException('Conta não encontrada');
@@ -251,6 +300,13 @@ export class ContasPagarService {
     return {
       ...d,
       registradoPor: d.registradoPor.nome,
+      itens: d.itens.map((i) => ({
+        id: i.id,
+        categoriaId: i.categoriaId,
+        categoria: i.categoria.nome,
+        descricao: i.descricao,
+        valor: n(i.valor),
+      })),
       parcelas: d.parcelas.map((p) => ({
         ...p,
         valor: n(p.valor),
@@ -278,6 +334,13 @@ export class ContasPagarService {
         : null,
     ]);
     if (!categoria) throw new BadRequestException('Categoria não encontrada');
+    const idsItens = [...new Set((dto.itens ?? []).map((i) => i.categoriaId))];
+    if (idsItens.length) {
+      const achadas = await this.prisma.categoriaDespesa.count({ where: { id: { in: idsItens } } });
+      if (achadas !== idsItens.length) {
+        throw new BadRequestException('Categoria de item não encontrada');
+      }
+    }
     if (dto.centroCustoId && !centro)
       throw new BadRequestException('Centro de custo não encontrado');
     if (dto.fornecedorId && !fornecedor) throw new BadRequestException('Fornecedor não encontrado');
@@ -294,15 +357,32 @@ export class ContasPagarService {
     };
   }
 
+  /** Itens por categoria somando exatamente o total da conta (undefined = não informados) */
+  private itensConferidos(itens: DadosDespesaDto['itens'], total: number) {
+    if (!itens) return undefined;
+    if (!itens.length) return [];
+    const soma = centavos(itens.reduce((s, i) => s + i.valor, 0));
+    if (Math.abs(soma - total) > 0.001) {
+      throw new BadRequestException(
+        `A soma dos itens (R$ ${soma.toFixed(2)}) deve ser igual ao total da conta (R$ ${total.toFixed(2)})`,
+      );
+    }
+    return itens.map((i) => ({
+      categoriaId: i.categoriaId,
+      descricao: i.descricao?.trim() || null,
+      valor: centavos(i.valor),
+    }));
+  }
+
   private async dadosPagamento(dto: PagarParcelaDto, usuarioId: string) {
     const pagoEm = dataEfetiva(dto.data, 'Data do pagamento');
-    let comprovanteUrl: string | null = null;
-    if (dto.comprovante) {
-      try {
-        comprovanteUrl = await this.storage.salvarDataUrl(dto.comprovante);
-      } catch {
-        throw new BadRequestException('Comprovante inválido: envie uma foto ou imagem');
-      }
+    // Comprovante obrigatório em todo pagamento, de qualquer valor
+    if (!dto.comprovante) throw new BadRequestException('Anexe o comprovante do pagamento');
+    let comprovanteUrl: string;
+    try {
+      comprovanteUrl = await this.storage.salvarDataUrl(dto.comprovante);
+    } catch {
+      throw new BadRequestException('Comprovante inválido: envie uma foto ou imagem');
     }
     return {
       pagoEm,
@@ -317,10 +397,12 @@ export class ContasPagarService {
     await this.validarReferencias(dto);
     const pago = dto.pagamento ? await this.dadosPagamento(dto.pagamento, usuarioId) : null;
     const total = centavos(dto.parcelas.reduce((s, p) => s + p.valor, 0));
+    const itens = this.itensConferidos(dto.itens, total);
     return this.prisma.$transaction(async (tx) => {
       const despesa = await tx.despesa.create({
         data: {
           ...this.dadosDespesa(dto),
+          ...(itens?.length ? { itens: { create: itens } } : {}),
           registradoPorId: usuarioId,
           parcelas: {
             create: dto.parcelas.map((p, i) => ({
@@ -346,12 +428,21 @@ export class ContasPagarService {
   }
 
   async editarDespesa(id: string, dto: DadosDespesaDto, usuarioId: string) {
-    const atual = await this.prisma.despesa.findUnique({ where: { id } });
+    const atual = await this.prisma.despesa.findUnique({
+      where: { id },
+      include: { parcelas: { select: { valor: true } } },
+    });
     if (!atual) throw new NotFoundException('Conta não encontrada');
     await this.validarReferencias(dto);
     const data = this.dadosDespesa(dto);
+    const total = centavos(atual.parcelas.reduce((s, p) => s + n(p.valor), 0));
+    const itens = this.itensConferidos(dto.itens, total);
     await this.prisma.$transaction([
-      this.prisma.despesa.update({ where: { id }, data }),
+      this.prisma.despesa.update({
+        where: { id },
+        // Itens enviados substituem os anteriores ([] tira o detalhe)
+        data: { ...data, ...(itens ? { itens: { deleteMany: {}, create: itens } } : {}) },
+      }),
       this.prisma.logAuditoria.create({
         data: {
           usuarioId,
@@ -393,6 +484,87 @@ export class ContasPagarService {
       }),
     ]);
     return { ok: true };
+  }
+
+  /**
+   * Exclui só a parcela, ela e as seguintes ou a série toda. Parcela paga no escopo exige
+   * estorno antes. As que sobram são renumeradas (1/2, 2/2...); sem parcela, a conta some.
+   */
+  async excluirParcela(id: string, escopo: EscopoExclusao, usuarioId: string) {
+    const p = await this.parcelaOuErro(id);
+    const d = await this.prisma.despesa.findUnique({
+      where: { id: p.despesaId },
+      include: { parcelas: { orderBy: { numero: 'asc' } } },
+    });
+    if (!d) throw new NotFoundException('Conta não encontrada');
+    const alvo = d.parcelas.filter((x) =>
+      escopo === 'SERIE' ? true : escopo === 'SEGUINTES' ? x.numero >= p.numero : x.id === id,
+    );
+    if (alvo.some((x) => x.pagoEm)) {
+      throw new BadRequestException(
+        'Há parcela paga entre as que serão excluídas. Estorne o pagamento antes de excluir.',
+      );
+    }
+    const restantes = d.parcelas.filter((x) => !alvo.includes(x));
+    const log = this.prisma.logAuditoria.create({
+      data: {
+        usuarioId,
+        acao: restantes.length ? 'EXCLUIR_PARCELA_CONTA' : 'EXCLUIR_CONTA_PAGAR',
+        entidade: 'Despesa',
+        entidadeId: d.id,
+        detalhes: {
+          descricao: d.descricao,
+          escopo,
+          parcelas: alvo.map((x) => ({
+            numero: x.numero,
+            valor: n(x.valor),
+            vencimento: diaBR(x.vencimento),
+          })),
+          total: centavos(alvo.reduce((s, x) => s + n(x.valor), 0)),
+        },
+      },
+    });
+    if (!restantes.length) {
+      await this.prisma.$transaction([this.prisma.despesa.delete({ where: { id: d.id } }), log]);
+      return { ok: true, contaExcluida: true };
+    }
+    await this.prisma.$transaction([
+      this.prisma.parcelaDespesa.deleteMany({ where: { id: { in: alvo.map((x) => x.id) } } }),
+      ...restantes.map((x, i) =>
+        this.prisma.parcelaDespesa.update({ where: { id: x.id }, data: { numero: i + 1 } }),
+      ),
+      log,
+    ]);
+    return { ok: true, contaExcluida: false };
+  }
+
+  /**
+   * Contas/gastos já lançados com o mesmo fornecedor (ou sem fornecedor), o mesmo valor exato e
+   * o mesmo dia (vencimento ou pagamento). Só para avisar: o lançamento não é bloqueado.
+   */
+  async possiveisDuplicadas(dto: PossiveisDuplicadasDto) {
+    const hoje = hojeEmBrasilia();
+    const vistos = new Set<string>();
+    const achadas: ReturnType<typeof linhaParcela>[] = [];
+    for (const item of dto.itens) {
+      if (!DIA.test(item.data)) continue;
+      const dia = { gte: inicioDoDia(item.data), lte: fimDoDia(item.data) };
+      const parcelas = await this.prisma.parcelaDespesa.findMany({
+        where: {
+          valor: centavos(item.valor),
+          despesa: { fornecedorId: dto.fornecedorId || null },
+          OR: [{ vencimento: dia }, { pagoEm: dia }],
+        },
+        include: INCLUDE_PARCELA,
+        take: 5,
+      });
+      for (const p of parcelas) {
+        if (vistos.has(p.id) || p.despesaId === dto.ignorarDespesaId) continue;
+        vistos.add(p.id);
+        achadas.push(linhaParcela(p, hoje));
+      }
+    }
+    return achadas;
   }
 
   private async parcelaOuErro(id: string) {
@@ -530,11 +702,13 @@ export class ContasPagarService {
           .reduce((s, p) => s + n(p.valor), 0),
       );
     const itens = parcelas.map((p) => linhaParcela(p, hoje));
-    const agrupar = (chave: (i: (typeof itens)[number]) => string) => {
+    const somar = (pares: { nome: string; valor: number }[]) => {
       const m = new Map<string, number>();
-      for (const i of itens) m.set(chave(i), centavos((m.get(chave(i)) ?? 0) + i.valor));
+      for (const { nome, valor } of pares) m.set(nome, centavos((m.get(nome) ?? 0) + valor));
       return [...m].map(([nome, valor]) => ({ nome, valor })).sort((a, b) => b.valor - a.valor);
     };
+    const agrupar = (chave: (i: (typeof itens)[number]) => string) =>
+      somar(itens.map((i) => ({ nome: chave(i), valor: i.valor })));
     return {
       inicio,
       fim,
@@ -542,7 +716,8 @@ export class ContasPagarService {
       total: centavos(itens.reduce((s, i) => s + i.valor, 0)),
       pendente: somaAbertas('A_VENCER'),
       vencido: somaAbertas('VENCIDA'),
-      porCategoria: agrupar((i) => i.categoria.nome),
+      // Fatura detalhada entra em cada categoria dos itens
+      porCategoria: somar(parcelas.flatMap(categoriasDaParcela)),
       porCentroCusto: agrupar((i) => i.centroCusto?.nome ?? 'Sem centro de custo'),
       porFormaPagamento: agrupar((i) => i.formaPagamento ?? 'OUTROS'),
     };
@@ -669,6 +844,7 @@ export class ContasPagarService {
         formaPagamento: p.formaPagamento,
         contaBancariaId: p.contaBancariaId,
         operacional: true,
+        categorias: categoriasDaParcela(p),
       })),
       ...comissoes.map((c): Movimento => ({
         id: c.id,
@@ -814,10 +990,9 @@ export class ContasPagarService {
       if (m.tipo === 'ENTRADA') d.entradas = centavos(d.entradas + m.valor);
       else {
         d.saidas = centavos(d.saidas + m.valor);
-        categoriasSaida.set(
-          m.categoria,
-          centavos((categoriasSaida.get(m.categoria) ?? 0) + m.valor),
-        );
+        for (const c of m.categorias ?? [{ nome: m.categoria, valor: m.valor }]) {
+          categoriasSaida.set(c.nome, centavos((categoriasSaida.get(c.nome) ?? 0) + c.valor));
+        }
       }
       dias.set(dia, d);
       const o = origens.get(m.origem) ?? { origem: m.origem, tipo: m.tipo, valor: 0 };
@@ -974,6 +1149,60 @@ export class ContasPagarService {
     return { ok: true };
   }
 
+  /** Lançamentos já realizados que ficaram sem conta (os antigos), do mais recente ao mais antigo */
+  async lancamentosSemConta() {
+    const fontes: readonly string[] = FONTES_ATRIBUIVEIS;
+    const movs = await this.movimentos(new Date(0), fimDoDia(hojeEmBrasilia()));
+    return movs
+      .filter((m) => !m.contaBancariaId && fontes.includes(m.fonte))
+      .reverse()
+      .map(({ id, fonte, data, tipo, origem, descricao, valor, formaPagamento }) => ({
+        id,
+        fonte,
+        data,
+        tipo,
+        origem,
+        descricao,
+        valor,
+        formaPagamento,
+      }));
+  }
+
+  /** Vincula lançamentos sem conta a uma conta. Os que já têm conta não são alterados. */
+  async atribuirConta(
+    contaBancariaId: string,
+    lancamentos: { fonte: FonteAtribuivel; id: string }[],
+    usuarioId: string,
+  ) {
+    const conta = await this.prisma.contaBancaria.findUnique({ where: { id: contaBancariaId } });
+    if (!conta || !conta.ativo) throw new BadRequestException('Conta bancária não encontrada');
+    const ids = (fonte: FonteAtribuivel) =>
+      lancamentos.filter((l) => l.fonte === fonte).map((l) => l.id);
+    const onde = (fonte: FonteAtribuivel) => ({
+      where: { id: { in: ids(fonte) }, contaBancariaId: null },
+      data: { contaBancariaId },
+    });
+    const resultados = await this.prisma.$transaction([
+      this.prisma.pagamentoPedido.updateMany(onde('PAGAMENTO_PEDIDO')),
+      this.prisma.investimento.updateMany(onde('APORTE')),
+      this.prisma.parcelaDespesa.updateMany(onde('PARCELA')),
+      this.prisma.comissaoPagamento.updateMany(onde('COMISSAO')),
+      this.prisma.compraEstoque.updateMany(onde('COMPRA_ESTOQUE')),
+      this.prisma.devolucaoInvestimento.updateMany(onde('DEVOLUCAO_APORTE')),
+    ]);
+    const atualizados = resultados.reduce((s, r) => s + r.count, 0);
+    await this.prisma.logAuditoria.create({
+      data: {
+        usuarioId,
+        acao: 'ATRIBUIR_CONTA_LANCAMENTOS',
+        entidade: 'ContaBancaria',
+        entidadeId: contaBancariaId,
+        detalhes: { conta: conta.nome, atualizados, lancamentos },
+      },
+    });
+    return { atualizados };
+  }
+
   async conciliar(
     fonte: FonteMovimento,
     registroId: string,
@@ -1004,8 +1233,9 @@ export class ContasPagarService {
 
     const semTransferencias = (movs: Movimento[]) =>
       movs.filter((m) => m.fonte !== 'TRANSFERENCIA');
-    const [movsMeses, movsPeriodo, abertas, pedidos, gastos, comissoes, saldos] = await Promise.all(
-      [
+    const comissoes = new ComissoesService(this.prisma);
+    const [movsMeses, movsPeriodo, abertas, pedidos, gastos, comPeriodo, comTodas, saldos] =
+      await Promise.all([
         this.movimentos(inicioDoDia(inicioMeses), fimDoDia(fim)).then(semTransferencias),
         this.movimentos(gte, lte).then(semTransferencias),
         this.prisma.parcelaDespesa.findMany({
@@ -1025,18 +1255,11 @@ export class ContasPagarService {
           },
         }),
         this.gastos(f),
-        // Comissões pendentes: pedido aprovado e comissão ainda não paga
-        this.prisma.comissaoPedido.findMany({
-          where: { pagamentoId: null, pedido: { status: { notIn: [...STATUS_FORA_DAS_VENDAS] } } },
-          select: {
-            percentual: true,
-            valorFixo: true,
-            pedido: { select: { totalFinal: true, valorFrete: true } },
-          },
-        }),
+        // Comissões pendentes com o mesmo critério da aba Comissões (data do pedido)
+        comissoes.listar({ inicio, fim }),
+        comissoes.listar({}),
         this.saldosContas(),
-      ],
-    );
+      ]);
 
     const receber = { valor: 0, quantidade: 0 };
     const receberVencido = { valor: 0, quantidade: 0 };
@@ -1098,15 +1321,15 @@ export class ContasPagarService {
         quantidade: receberVencido.quantidade,
       },
       aPagar: total(linhasAbertas),
+      // Em aberto com vencimento dentro do período (o "aPagar" acima é de todas as datas)
+      aPagarPeriodo: total(linhasAbertas.filter((p) => p.vencimento >= gte && p.vencimento <= lte)),
       pagarVencido: total(linhasAbertas.filter((p) => p.situacao === 'VENCIDA')),
       aPagar7dias: total(aVencerAte(7)),
       aPagar30dias: total(aVencerAte(30)),
       gastos: { valor: gastos.total, quantidade: gastos.itens.length },
       gastosPorCategoria: gastos.porCategoria,
-      comissoesPendentes: {
-        valor: centavos(comissoes.reduce((s, c) => s + valorDaComissaoPedido(c, c.pedido), 0)),
-        quantidade: comissoes.length,
-      },
+      comissoesPendentes: comTodas.resumo.pendentes,
+      comissoesPendentesPeriodo: comPeriodo.resumo.pendentes,
       entradas,
       saidas,
       saldo: centavos(entradas - saidas),

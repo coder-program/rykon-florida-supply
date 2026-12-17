@@ -6,6 +6,7 @@ import {
   IsArray,
   IsBoolean,
   IsEnum,
+  IsIn,
   IsNotEmpty,
   IsNumber,
   IsOptional,
@@ -65,6 +66,21 @@ export class EstornarParcelaDto {
   motivo?: string;
 }
 
+export class ItemDespesaDto {
+  @IsString()
+  @IsNotEmpty({ message: 'Selecione a categoria do item' })
+  categoriaId: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  descricao?: string | null;
+
+  @IsNumber({}, { message: 'Informe o valor do item' })
+  @Min(0.01, { message: 'O valor do item deve ser maior que zero' })
+  valor: number;
+}
+
 export class DadosDespesaDto {
   @IsString()
   @IsNotEmpty({ message: 'Informe a descrição' })
@@ -92,6 +108,14 @@ export class DadosDespesaDto {
   @IsString()
   @MaxLength(500)
   observacao?: string | null;
+
+  // Detalhe por categoria (fatura do cartão). Ausente = não mexe; [] = tira o detalhe
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(200)
+  @ValidateNested({ each: true })
+  @Type(() => ItemDespesaDto)
+  itens?: ItemDespesaDto[];
 }
 
 export class CriarDespesaDto extends DadosDespesaDto {
@@ -107,6 +131,40 @@ export class CriarDespesaDto extends DadosDespesaDto {
   @ValidateNested()
   @Type(() => PagarParcelaDto)
   pagamento?: PagarParcelaDto;
+}
+
+export const ESCOPOS_EXCLUSAO = ['PARCELA', 'SEGUINTES', 'SERIE'] as const;
+export type EscopoExclusao = (typeof ESCOPOS_EXCLUSAO)[number];
+
+export class ExcluirParcelaDto {
+  // Só esta parcela, esta e as seguintes, ou a série toda
+  @IsIn(ESCOPOS_EXCLUSAO, { message: 'Escolha o que excluir' })
+  escopo: EscopoExclusao;
+}
+
+export class ItemDuplicidadeDto {
+  @IsNumber()
+  valor: number;
+
+  @Matches(DIA, { message: 'Data inválida' })
+  data: string;
+}
+
+export class PossiveisDuplicadasDto {
+  @IsOptional()
+  @IsString()
+  fornecedorId?: string;
+
+  // Na edição: a própria conta não conta como duplicata
+  @IsOptional()
+  @IsString()
+  ignorarDespesaId?: string;
+
+  @IsArray()
+  @ArrayMaxSize(120)
+  @ValidateNested({ each: true })
+  @Type(() => ItemDuplicidadeDto)
+  itens: ItemDuplicidadeDto[];
 }
 
 export class EditarParcelaDto {

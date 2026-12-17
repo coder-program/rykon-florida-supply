@@ -5,6 +5,7 @@ import { useAuth } from '../../contexts/useAuth'
 import { Sidebar } from './Sidebar'
 import { PageTransition } from '../PageTransition'
 import { AvisoTodasAsLojas, useLojaValida } from './SeletorLoja'
+import { LembreteContasPagar } from './LembreteContasPagar'
 import logo from '../../assets/logo.png'
 
 export function AppLayout() {
@@ -38,6 +39,7 @@ export function AppLayout() {
           <span className="truncate text-sm font-semibold">Florida Supply</span>
         </header>
         <AvisoTodasAsLojas />
+        <LembreteContasPagar />
         <main className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto pb-[env(safe-area-inset-bottom)]">
           <PageTransition>
             <Outlet />

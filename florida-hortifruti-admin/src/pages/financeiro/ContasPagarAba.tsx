@@ -16,10 +16,11 @@ import { FORMA_PAGAMENTO_LABEL, formatBRL, formatDate } from '../../lib/utils'
 import { usePaginado } from '../../lib/usePaginado'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
-import { Select } from '../../components/ui/Input'
+import { Input, Select } from '../../components/ui/Input'
 import { Paginacao } from '../../components/ui/Paginacao'
 import { TableScroll } from '../../components/ui/TableScroll'
 import {
+  buscaParcela,
   descricaoParcela,
   exportarExcel,
   KpiCard,
@@ -33,6 +34,7 @@ import {
 } from './comum'
 import { DespesaModal } from './DespesaModal'
 import { DespesaDetalheModal } from './DespesaDetalheModal'
+import { ExcluirParcelaModal, type ParcelaAExcluir } from './ExcluirParcelaModal'
 import { PagarParcelaModal, type ParcelaAPagar } from './PagarParcelaModal'
 import { PagarCompraModal, type CompraAPagar } from '../../components/PagarCompraModal'
 import { CadastrosModal } from './CadastrosModal'
@@ -55,7 +57,9 @@ export function ContasPagarAba() {
   const [filtros, setFiltros] = useState({ situacao: '', categoriaId: '', fornecedorId: '' })
   const [novo, setNovo] = useState(false)
   const [cadastros, setCadastros] = useState(false)
-  const [detalhe, setDetalhe] = useState<string | null>(null)
+  const [detalhe, setDetalhe] = useState<{ id: string; editar?: boolean } | null>(null)
+  const [excluindo, setExcluindo] = useState<ParcelaAExcluir | null>(null)
+  const [busca, setBusca] = useState('')
   const [pagando, setPagando] = useState<ParcelaAPagar | null>(null)
   const [pagandoCompra, setPagandoCompra] = useState<CompraAPagar | null>(null)
   const { categorias } = useCadastros()
@@ -73,7 +77,7 @@ export function ContasPagarAba() {
         })
         .then((r) => r.data),
   })
-  const parcelas = data?.parcelas ?? []
+  const parcelas = (data?.parcelas ?? []).filter((p) => buscaParcela(p, busca))
   const r = data?.resumo
   const pagina = usePaginado(parcelas)
   const set = (campo: keyof typeof filtros) => (e: { target: { value: string } }) =>
@@ -129,6 +133,14 @@ export function ContasPagarAba() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-wrap items-end gap-2">
           <PeriodoFiltro value={periodo} onChange={setPeriodo} />
+          <div className="w-56">
+            <Input
+              label="Pesquisar"
+              placeholder="Fornecedor, descrição ou valor"
+              value={busca}
+              onChange={(e) => setBusca(e.target.value)}
+            />
+          </div>
           <div className="w-36">
             <Select label="Status" value={filtros.situacao} onChange={set('situacao')}>
               <option value="">Todos</option>
@@ -234,7 +246,7 @@ export function ContasPagarAba() {
                   <td className="px-4 py-3">
                     <button
                       className="text-left font-medium text-gray-900 hover:text-green-700 hover:underline"
-                      onClick={() => setDetalhe(p.despesaId)}
+                      onClick={() => setDetalhe({ id: p.despesaId })}
                     >
                       {descricaoParcela(p)}
                     </button>
@@ -255,16 +267,24 @@ export function ContasPagarAba() {
                       <p className="mt-0.5 text-xs text-gray-500">em {formatDate(p.pagoEm)}</p>
                     )}
                   </td>
-                  <td className="px-4 py-3 text-right">
-                    {p.pagoEm ? (
-                      <Button size="sm" variant="ghost" onClick={() => setDetalhe(p.despesaId)}>
-                        Detalhes
+                  <td className="px-4 py-3">
+                    <div className="flex justify-end gap-1">
+                      {!p.pagoEm && (
+                        <Button size="sm" onClick={() => setPagando(p)}>
+                          Pagar
+                        </Button>
+                      )}
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setDetalhe({ id: p.despesaId, editar: true })}
+                      >
+                        Editar
                       </Button>
-                    ) : (
-                      <Button size="sm" onClick={() => setPagando(p)}>
-                        Pagar
+                      <Button size="sm" variant="ghost" onClick={() => setExcluindo(p)}>
+                        Excluir
                       </Button>
-                    )}
+                    </div>
                   </td>
                 </tr>
               ))
@@ -315,7 +335,12 @@ export function ContasPagarAba() {
 
       <DespesaModal modo={novo ? 'conta' : null} onClose={() => setNovo(false)} />
       <CadastrosModal open={cadastros} onClose={() => setCadastros(false)} />
-      <DespesaDetalheModal id={detalhe} onClose={() => setDetalhe(null)} />
+      <DespesaDetalheModal
+        id={detalhe?.id ?? null}
+        editar={detalhe?.editar}
+        onClose={() => setDetalhe(null)}
+      />
+      <ExcluirParcelaModal parcela={excluindo} onClose={() => setExcluindo(null)} />
       <PagarParcelaModal parcela={pagando} onClose={() => setPagando(null)} />
       <PagarCompraModal compra={pagandoCompra} onClose={() => setPagandoCompra(null)} />
     </div>

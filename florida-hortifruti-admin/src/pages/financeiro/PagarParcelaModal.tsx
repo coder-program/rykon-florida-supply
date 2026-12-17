@@ -15,7 +15,7 @@ import { Button } from '../../components/ui/Button'
 import { Input, Select } from '../../components/ui/Input'
 import { descricaoParcela, mensagemErro } from './comum'
 
-/** Foto do comprovante (opcional), reduzida antes de enviar */
+/** Foto do comprovante (obrigatória em todo pagamento), reduzida antes de enviar */
 export function ComprovanteInput({
   value,
   onChange,
@@ -27,7 +27,7 @@ export function ComprovanteInput({
   return (
     <div className="space-y-1">
       <label className="block text-xs font-medium text-gray-700">
-        Comprovante (foto ou imagem, opcional)
+        Comprovante * (foto ou imagem)
         <input
           type="file"
           accept="image/*"
@@ -155,7 +155,7 @@ export function PagarParcelaModal({
             <Button type="button" variant="secondary" onClick={fechar}>
               Cancelar
             </Button>
-            <Button type="submit" disabled={pagar.isPending}>
+            <Button type="submit" disabled={pagar.isPending || !form.comprovante}>
               {pagar.isPending
                 ? 'Registrando...'
                 : `Confirmar pagamento de ${formatBRL(parcela.valor)}`}

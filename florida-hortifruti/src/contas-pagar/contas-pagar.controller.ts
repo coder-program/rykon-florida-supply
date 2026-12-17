@@ -21,10 +21,13 @@ import {
   DadosDespesaDto,
   EditarParcelaDto,
   EstornarParcelaDto,
+  ExcluirParcelaDto,
   NomeCadastroDto,
   PagarParcelaDto,
+  PossiveisDuplicadasDto,
 } from './dto/despesa.dto';
 import {
+  AtribuirContaDto,
   ConciliarDto,
   ContaBancariaDto,
   MotivoEstornoDto,
@@ -81,9 +84,20 @@ export class ContasPagarController {
     return this.service.contasAPagar({ situacao, categoriaId, fornecedorId, inicio, fim });
   }
 
+  @Get('lembretes-vencimento')
+  lembretesVencimento() {
+    return this.service.lembretesVencimento();
+  }
+
   @Get('despesas/:id')
   despesa(@Param('id') id: string) {
     return this.service.despesa(id);
+  }
+
+  // Antes de lançar: contas/gastos com mesmo fornecedor, valor e dia (só aviso)
+  @Post('despesas/possiveis-duplicadas')
+  possiveisDuplicadas(@Body() dto: PossiveisDuplicadasDto) {
+    return this.service.possiveisDuplicadas(dto);
   }
 
   @Post('despesas')
@@ -104,6 +118,11 @@ export class ContasPagarController {
   @Patch('parcelas/:id')
   editarParcela(@Param('id') id: string, @Body() dto: EditarParcelaDto, @Request() req: any) {
     return this.service.editarParcela(id, dto, req.user.id);
+  }
+
+  @Delete('parcelas/:id')
+  excluirParcela(@Param('id') id: string, @Query() dto: ExcluirParcelaDto, @Request() req: any) {
+    return this.service.excluirParcela(id, dto.escopo, req.user.id);
   }
 
   @Post('parcelas/:id/pagar')
@@ -189,6 +208,16 @@ export class ContasPagarController {
     @Request() req: any,
   ) {
     return this.service.estornarTransferencia(id, dto.motivo, req.user.id);
+  }
+
+  @Get('lancamentos-sem-conta')
+  lancamentosSemConta() {
+    return this.service.lancamentosSemConta();
+  }
+
+  @Post('lancamentos-sem-conta/atribuir')
+  atribuirConta(@Body() dto: AtribuirContaDto, @Request() req: any) {
+    return this.service.atribuirConta(dto.contaBancariaId, dto.lancamentos, req.user.id);
   }
 
   @Post('conciliacao')

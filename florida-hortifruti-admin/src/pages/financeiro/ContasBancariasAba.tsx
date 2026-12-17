@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeftRight, Landmark, Plus, Wallet } from 'lucide-react'
+import { ArrowLeftRight, Landmark, Link2, Plus, Wallet } from 'lucide-react'
 import { api } from '../../lib/api'
 import { formatBRL, formatDate, hojeISO } from '../../lib/utils'
 import { Button } from '../../components/ui/Button'
@@ -300,6 +300,221 @@ function TransferenciaModal({
 }
 
 // Contas bancárias: saldo de cada conta e consolidado, transferências entre elas
+type SemConta = {
+  id: string
+  fonte: string
+  data: string
+  tipo: 'ENTRADA' | 'SAIDA'
+  origem: string
+  descricao: string
+  valor: number
+}
+
+// Lançamentos antigos sem conta: escolher (vários ou todos) e vincular a uma conta
+function VincularContaModal({
+  open,
+  contas,
+  onClose,
+}: {
+  open: boolean
+  contas: ContaSaldo[]
+  onClose: () => void
+}) {
+  const qc = useQueryClient()
+  const [conta, setConta] = useState('')
+  const [filtro, setFiltro] = useState({ tipo: '', inicio: '', fim: '', busca: '' })
+  const [marcados, setMarcados] = useState<Set<string>>(new Set())
+  const { data: lista = [], isLoading } = useQuery<SemConta[]>({
+    queryKey: ['financeiro-sem-conta'],
+    queryFn: () => api.get('/financeiro/lancamentos-sem-conta').then((r) => r.data),
+    enabled: open,
+  })
+  const chave = (l: SemConta) => `${l.fonte}:${l.id}`
+  const termo = filtro.busca.trim().toLowerCase()
+  const visiveis = lista.filter((l) => {
+    const dia = l.data.slice(0, 10)
+    return (
+      (!filtro.tipo || l.tipo === filtro.tipo) &&
+      (!filtro.inicio || dia >= filtro.inicio) &&
+      (!filtro.fim || dia <= filtro.fim) &&
+      (!termo || `${l.descricao} ${l.origem}`.toLowerCase().includes(termo))
+    )
+  })
+  const escolhidos = lista.filter((l) => marcados.has(chave(l)))
+  const todosVisiveis = visiveis.length > 0 && visiveis.every((l) => marcados.has(chave(l)))
+  const sinal = (l: SemConta) => (l.tipo === 'ENTRADA' ? l.valor : -l.valor)
+
+  function alternar(itens: SemConta[], marcar: boolean) {
+    setMarcados((m) => {
+      const novo = new Set(m)
+      for (const l of itens) {
+        if (marcar) novo.add(chave(l))
+        else novo.delete(chave(l))
+      }
+      return novo
+    })
+  }
+
+  function fechar() {
+    setConta('')
+    setFiltro({ tipo: '', inicio: '', fim: '', busca: '' })
+    setMarcados(new Set())
+    vincular.reset()
+    onClose()
+  }
+
+  const vincular = useMutation({
+    mutationFn: () =>
+      api.post('/financeiro/lancamentos-sem-conta/atribuir', {
+        contaBancariaId: conta,
+        lancamentos: escolhidos.map((l) => ({ fonte: l.fonte, id: l.id })),
+      }),
+    onSuccess: () => {
+      atualizarSaldos(qc)
+      for (const k of ['financeiro-sem-conta', 'financeiro-gastos', 'financeiro-pagar'])
+        qc.invalidateQueries({ queryKey: [k] })
+      setMarcados(new Set())
+    },
+  })
+
+  return (
+    <Modal open={open} onClose={fechar} title="Vincular lançamentos sem conta" size="lg">
+      <div className="space-y-3 text-sm">
+        <p className="text-gray-600">
+          Recebimentos e pagamentos antigos que ficaram sem conta. Marque os que saíram ou entraram
+          na mesma conta e vincule. Os anteriores à data do saldo de abertura da conta ficam
+          vinculados, mas não alteram o saldo.
+        </p>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <Select
+            label="Tipo"
+            value={filtro.tipo}
+            onChange={(e) => setFiltro((f) => ({ ...f, tipo: e.target.value }))}
+          >
+            <option value="">Todos</option>
+            <option value="ENTRADA">Entradas</option>
+            <option value="SAIDA">Saídas</option>
+          </Select>
+          <Input
+            label="De"
+            type="date"
+            value={filtro.inicio}
+            onChange={(e) => setFiltro((f) => ({ ...f, inicio: e.target.value }))}
+          />
+          <Input
+            label="Até"
+            type="date"
+            value={filtro.fim}
+            onChange={(e) => setFiltro((f) => ({ ...f, fim: e.target.value }))}
+          />
+          <Input
+            label="Pesquisar"
+            placeholder="Descrição"
+            value={filtro.busca}
+            onChange={(e) => setFiltro((f) => ({ ...f, busca: e.target.value }))}
+          />
+        </div>
+
+        <div className="max-h-80 overflow-y-auto rounded-lg border border-gray-200">
+          <table className="w-full text-xs">
+            <thead className="sticky top-0 bg-gray-50 text-left text-gray-500">
+              <tr>
+                <th className="px-2 py-2">
+                  <input
+                    type="checkbox"
+                    aria-label="Marcar todos os listados"
+                    checked={todosVisiveis}
+                    onChange={(e) => alternar(visiveis, e.target.checked)}
+                  />
+                </th>
+                <th className="px-2 py-2">Data</th>
+                <th className="px-2 py-2">Descrição</th>
+                <th className="px-2 py-2 text-right">Valor</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {isLoading ? (
+                <tr>
+                  <td colSpan={4} className="px-2 py-4 text-center text-gray-400">
+                    Carregando...
+                  </td>
+                </tr>
+              ) : visiveis.length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="px-2 py-4 text-center text-gray-400">
+                    Nenhum lançamento sem conta.
+                  </td>
+                </tr>
+              ) : (
+                visiveis.map((l) => (
+                  <tr key={chave(l)}>
+                    <td className="px-2 py-1.5">
+                      <input
+                        type="checkbox"
+                        aria-label={`Marcar ${l.descricao}`}
+                        checked={marcados.has(chave(l))}
+                        onChange={(e) => alternar([l], e.target.checked)}
+                      />
+                    </td>
+                    <td className="px-2 py-1.5 whitespace-nowrap">{formatDate(l.data)}</td>
+                    <td className="px-2 py-1.5">
+                      {l.descricao}
+                      <span className="block text-gray-400">{l.origem}</span>
+                    </td>
+                    <td
+                      className={`px-2 py-1.5 text-right font-medium ${l.tipo === 'ENTRADA' ? 'text-green-700' : 'text-red-600'}`}
+                    >
+                      {formatBRL(sinal(l))}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        <form
+          className="flex flex-wrap items-end gap-2"
+          onSubmit={(e) => {
+            e.preventDefault()
+            vincular.mutate()
+          }}
+        >
+          <div className="min-w-48 flex-1">
+            <Select
+              label="Vincular à conta *"
+              value={conta}
+              onChange={(e) => setConta(e.target.value)}
+              required
+            >
+              <option value="">Selecione a conta</option>
+              {contas
+                .filter((c) => c.ativo)
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nome}
+                  </option>
+                ))}
+            </Select>
+          </div>
+          <Button type="submit" disabled={!conta || !escolhidos.length || vincular.isPending}>
+            <Link2 className="h-4 w-4" />
+            Vincular {escolhidos.length} lançamento(s) (
+            {formatBRL(escolhidos.reduce((s, l) => s + sinal(l), 0))})
+          </Button>
+        </form>
+        {vincular.isSuccess && (
+          <p className="text-green-700">
+            {(vincular.data.data as { atualizados: number }).atualizados} lançamento(s)
+            vinculado(s).
+          </p>
+        )}
+        {vincular.error && <p className="text-red-600">{mensagemErro(vincular.error)}</p>}
+      </div>
+    </Modal>
+  )
+}
+
 export function ContasBancariasAba() {
   const qc = useQueryClient()
   const { data, isLoading } = useSaldosContas()
@@ -309,6 +524,7 @@ export function ContasBancariasAba() {
   })
   const [editando, setEditando] = useState<ContaSaldo | 'nova' | null>(null)
   const [transferindo, setTransferindo] = useState(false)
+  const [vinculando, setVinculando] = useState(false)
   const estornar = useMutation({
     mutationFn: (v: { id: string; motivo: string }) =>
       api.post(`/financeiro/transferencias/${v.id}/estornar`, { motivo: v.motivo }),
@@ -324,6 +540,14 @@ export function ContasBancariasAba() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap justify-end gap-2">
+        <Button
+          variant="secondary"
+          onClick={() => setVinculando(true)}
+          disabled={!contas.some((c) => c.ativo)}
+        >
+          <Link2 className="h-4 w-4" />
+          Vincular lançamentos sem conta
+        </Button>
         <Button
           variant="secondary"
           onClick={() => setTransferindo(true)}
@@ -467,6 +691,7 @@ export function ContasBancariasAba() {
         contas={contas}
         onClose={() => setTransferindo(false)}
       />
+      <VincularContaModal open={vinculando} contas={contas} onClose={() => setVinculando(false)} />
     </div>
   )
 }

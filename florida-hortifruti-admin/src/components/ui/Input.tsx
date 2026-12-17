@@ -49,12 +49,14 @@ export function MoneyInput({
   onValueChange,
   required,
   placeholder = '0,00',
+  'aria-label': ariaLabel,
 }: {
   label?: string
   value: number | string
   onValueChange: (value: number) => void
   required?: boolean
   placeholder?: string
+  'aria-label'?: string
 }) {
   const display =
     value === '' || value === undefined || value === null || value === 0
@@ -66,6 +68,7 @@ export function MoneyInput({
   return (
     <Input
       label={label}
+      aria-label={ariaLabel}
       inputMode="numeric"
       placeholder={placeholder}
       required={required}

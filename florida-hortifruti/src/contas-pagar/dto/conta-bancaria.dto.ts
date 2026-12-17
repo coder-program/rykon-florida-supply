@@ -1,4 +1,8 @@
+import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayNotEmpty,
+  IsArray,
   IsBoolean,
   IsIn,
   IsNotEmpty,
@@ -8,6 +12,7 @@ import {
   Matches,
   MaxLength,
   Min,
+  ValidateNested,
 } from 'class-validator';
 
 const DIA = /^\d{4}-\d{2}-\d{2}$/;
@@ -78,6 +83,40 @@ export const FONTES_MOVIMENTO = [
   'TRANSFERENCIA',
 ] as const;
 export type FonteMovimento = (typeof FONTES_MOVIMENTO)[number];
+
+// Lançamentos antigos sem conta que dá para vincular (reembolso fica no histórico da devolução
+// e transferência já nasce com as duas contas)
+export const FONTES_ATRIBUIVEIS = [
+  'PAGAMENTO_PEDIDO',
+  'APORTE',
+  'PARCELA',
+  'COMISSAO',
+  'COMPRA_ESTOQUE',
+  'DEVOLUCAO_APORTE',
+] as const;
+export type FonteAtribuivel = (typeof FONTES_ATRIBUIVEIS)[number];
+
+export class LancamentoDto {
+  @IsIn(FONTES_ATRIBUIVEIS)
+  fonte: FonteAtribuivel;
+
+  @IsString()
+  @IsNotEmpty()
+  id: string;
+}
+
+export class AtribuirContaDto {
+  @IsString()
+  @IsNotEmpty({ message: 'Selecione a conta bancária' })
+  contaBancariaId: string;
+
+  @IsArray()
+  @ArrayNotEmpty({ message: 'Selecione os lançamentos' })
+  @ArrayMaxSize(5000)
+  @ValidateNested({ each: true })
+  @Type(() => LancamentoDto)
+  lancamentos: LancamentoDto[];
+}
 
 export class ConciliarDto {
   @IsIn(FONTES_MOVIMENTO)

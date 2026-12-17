@@ -35,6 +35,7 @@ export const MODELOS_POR_LOJA = new Set<string>([
   'CentroCusto',
   'Despesa',
   'ParcelaDespesa',
+  'ItemDespesa',
   'ContaBancaria',
   'TransferenciaBancaria',
   'Conciliacao',

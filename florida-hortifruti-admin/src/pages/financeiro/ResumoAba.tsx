@@ -34,13 +34,16 @@ import {
 type Resposta = {
   aReceber: Total
   receberVencido: Total
+  // aPagar e comissoesPendentes = todas as datas; *Periodo = só o período escolhido
   aPagar: Total
+  aPagarPeriodo: Total
   pagarVencido: Total
   aPagar7dias: Total
   aPagar30dias: Total
   gastos: Total
   gastosPorCategoria: { nome: string; valor: number }[]
   comissoesPendentes: Total
+  comissoesPendentesPeriodo: Total
   entradas: number
   saidas: number
   saldo: number
@@ -130,9 +133,9 @@ export function ResumoAba() {
           color="bg-green-100 text-green-700"
         />
         <KpiCard
-          label="Contas a pagar"
-          value={formatBRL(r?.aPagar.valor ?? 0)}
-          sub={`${r?.aPagar.quantidade ?? 0} conta(s) em aberto`}
+          label="Contas a pagar (vencem no período)"
+          value={formatBRL(r?.aPagarPeriodo?.valor ?? 0)}
+          sub={`${r?.aPagarPeriodo?.quantidade ?? 0} conta(s) · Todas as datas: ${formatBRL(r?.aPagar.valor ?? 0)} (${r?.aPagar.quantidade ?? 0})`}
           icon={ArrowDownCircle}
           color="bg-red-100 text-red-600"
         />
@@ -144,9 +147,9 @@ export function ResumoAba() {
           color="bg-green-100 text-green-700"
         />
         <KpiCard
-          label="Comissões (pendente)"
-          value={formatBRL(r?.comissoesPendentes.valor ?? 0)}
-          sub={`${r?.comissoesPendentes.quantidade ?? 0} comissão(ões)`}
+          label="Comissões pendentes (pedidos do período)"
+          value={formatBRL(r?.comissoesPendentesPeriodo?.valor ?? 0)}
+          sub={`${r?.comissoesPendentesPeriodo?.quantidade ?? 0} comissão(ões) · Todas as datas: ${formatBRL(r?.comissoesPendentes.valor ?? 0)} (${r?.comissoesPendentes.quantidade ?? 0})`}
           icon={Percent}
           color="bg-green-100 text-green-700"
         />

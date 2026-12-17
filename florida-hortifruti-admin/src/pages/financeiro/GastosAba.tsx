@@ -6,10 +6,11 @@ import { FORMA_PAGAMENTO_LABEL, FORMAS_PAGAMENTO, formatBRL, formatDate } from '
 import { usePaginado } from '../../lib/usePaginado'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
-import { Select } from '../../components/ui/Input'
+import { Input, Select } from '../../components/ui/Input'
 import { Paginacao } from '../../components/ui/Paginacao'
 import { TableScroll } from '../../components/ui/TableScroll'
 import {
+  buscaParcela,
   descricaoParcela,
   exportarExcel,
   KpiCard,
@@ -21,6 +22,7 @@ import {
 } from './comum'
 import { DespesaModal } from './DespesaModal'
 import { DespesaDetalheModal } from './DespesaDetalheModal'
+import { ExcluirParcelaModal, type ParcelaAExcluir } from './ExcluirParcelaModal'
 
 type Grupo = { nome: string; valor: number }
 type Resposta = {
@@ -75,7 +77,9 @@ export function GastosAba() {
   const [periodo, setPeriodo] = usePeriodo()
   const [filtros, setFiltros] = useState({ categoriaId: '', centroCustoId: '', formaPagamento: '' })
   const [novo, setNovo] = useState(false)
-  const [detalhe, setDetalhe] = useState<string | null>(null)
+  const [detalhe, setDetalhe] = useState<{ id: string; editar?: boolean } | null>(null)
+  const [excluindo, setExcluindo] = useState<ParcelaAExcluir | null>(null)
+  const [busca, setBusca] = useState('')
   const { categorias, centros } = useCadastros()
 
   const { data, isLoading } = useQuery<Resposta>({
@@ -91,7 +95,8 @@ export function GastosAba() {
         .then((r) => r.data),
   })
   const itens = data?.itens ?? []
-  const pagina = usePaginado(itens)
+  const lista = itens.filter((g) => buscaParcela(g, busca))
+  const pagina = usePaginado(lista)
   const set = (campo: keyof typeof filtros) => (e: { target: { value: string } }) =>
     setFiltros((f) => ({ ...f, [campo]: e.target.value }))
 
@@ -100,6 +105,14 @@ export function GastosAba() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-wrap items-end gap-2">
           <PeriodoFiltro value={periodo} onChange={setPeriodo} />
+          <div className="w-56">
+            <Input
+              label="Pesquisar"
+              placeholder="Fornecedor, descrição ou valor"
+              value={busca}
+              onChange={(e) => setBusca(e.target.value)}
+            />
+          </div>
           <div className="w-40">
             <Select label="Categoria" value={filtros.categoriaId} onChange={set('categoriaId')}>
               <option value="">Todas</option>
@@ -229,18 +242,19 @@ export function GastosAba() {
               <th className="px-4 py-3">Forma</th>
               <th className="px-4 py-3 text-right">Valor</th>
               <th className="px-4 py-3">Comprovante</th>
+              <th className="px-4 py-3" />
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
             {isLoading ? (
               <tr>
-                <td colSpan={8} className="px-4 py-6 text-center text-gray-400">
+                <td colSpan={9} className="px-4 py-6 text-center text-gray-400">
                   Carregando...
                 </td>
               </tr>
-            ) : itens.length === 0 ? (
+            ) : lista.length === 0 ? (
               <tr>
-                <td colSpan={8} className="px-4 py-6 text-center text-gray-400">
+                <td colSpan={9} className="px-4 py-6 text-center text-gray-400">
                   Nenhum gasto no período.
                 </td>
               </tr>
@@ -254,7 +268,7 @@ export function GastosAba() {
                   <td className="px-4 py-3">
                     <button
                       className="text-left font-medium text-gray-900 hover:text-green-700 hover:underline"
-                      onClick={() => setDetalhe(g.despesaId)}
+                      onClick={() => setDetalhe({ id: g.despesaId })}
                     >
                       {descricaoParcela(g)}
                     </button>
@@ -279,6 +293,20 @@ export function GastosAba() {
                       '—'
                     )}
                   </td>
+                  <td className="px-4 py-3">
+                    <div className="flex justify-end gap-1">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setDetalhe({ id: g.despesaId, editar: true })}
+                      >
+                        Editar
+                      </Button>
+                      <Button size="sm" variant="ghost" onClick={() => setExcluindo(g)}>
+                        Excluir
+                      </Button>
+                    </div>
+                  </td>
                 </tr>
               ))
             )}
@@ -288,7 +316,12 @@ export function GastosAba() {
       </TableScroll>
 
       <DespesaModal modo={novo ? 'gasto' : null} onClose={() => setNovo(false)} />
-      <DespesaDetalheModal id={detalhe} onClose={() => setDetalhe(null)} />
+      <DespesaDetalheModal
+        id={detalhe?.id ?? null}
+        editar={detalhe?.editar}
+        onClose={() => setDetalhe(null)}
+      />
+      <ExcluirParcelaModal parcela={excluindo} onClose={() => setExcluindo(null)} />
     </div>
   )
 }

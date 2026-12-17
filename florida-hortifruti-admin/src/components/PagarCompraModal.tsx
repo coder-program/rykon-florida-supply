@@ -5,7 +5,7 @@ import { formatBRL, hojeISO } from '../lib/utils'
 import { Modal } from './ui/Modal'
 import { Button } from './ui/Button'
 import { Input } from './ui/Input'
-import { ContaBancariaSelect, comConta } from './ContaBancariaSelect'
+import { ContaBancariaSelect, comConta, useFaltaConta } from './ContaBancariaSelect'
 
 export type CompraAPagar = { id: string; fornecedor: string; valor?: number }
 
@@ -32,6 +32,7 @@ export function PagarCompraModal({
   const qc = useQueryClient()
   const [data, setData] = useState(hojeISO)
   const [conta, setConta] = useState('')
+  const faltaConta = useFaltaConta(conta)
 
   function fechar() {
     setData(hojeISO())
@@ -77,7 +78,7 @@ export function PagarCompraModal({
             onChange={(e) => setData(e.target.value)}
             required
           />
-          <ContaBancariaSelect value={conta} onChange={setConta} />
+          <ContaBancariaSelect value={conta} onChange={setConta} obrigatoria />
           <p className="text-xs text-gray-500">
             Fica igual no Estoque e em Contas a Pagar, e entra uma vez só no Fluxo de Caixa.
           </p>
@@ -91,7 +92,7 @@ export function PagarCompraModal({
             <Button type="button" variant="secondary" onClick={fechar}>
               Cancelar
             </Button>
-            <Button type="submit" disabled={pagar.isPending}>
+            <Button type="submit" disabled={pagar.isPending || faltaConta}>
               {pagar.isPending ? 'Salvando...' : 'Confirmar pagamento'}
             </Button>
           </div>

@@ -1,11 +1,17 @@
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../lib/api'
-import { FORMA_PAGAMENTO_LABEL, FORMAS_PAGAMENTO, formatBRL, hojeISO } from '../../lib/utils'
+import {
+  FORMA_PAGAMENTO_LABEL,
+  FORMAS_PAGAMENTO,
+  formatBRL,
+  formatDate,
+  hojeISO,
+} from '../../lib/utils'
 import { Modal } from '../../components/ui/Modal'
 import { Button } from '../../components/ui/Button'
 import { Input, MoneyInput, Select } from '../../components/ui/Input'
-import { mensagemErro, useCadastros, useFornecedores } from './comum'
+import { descricaoParcela, mensagemErro, useCadastros, useFornecedores } from './comum'
 import { ComprovanteInput } from './PagarParcelaModal'
 import { ContaBancariaSelect, comConta } from '../../components/ContaBancariaSelect'
 
@@ -24,6 +30,8 @@ export function gerarParcelas(total: number, qtd: number, primeiro: string): Par
   })
 }
 
+export type ItemDespesaForm = { categoriaId: string; descricao: string; valor: number }
+
 export const DADOS_VAZIOS = {
   descricao: '',
   categoriaId: '',
@@ -31,16 +39,116 @@ export const DADOS_VAZIOS = {
   fornecedorId: '',
   responsavel: '',
   observacao: '',
+  // Detalhe por categoria (fatura do cartão); vazio = a conta toda na categoria dela
+  itens: [] as ItemDespesaForm[],
 }
 export type DadosDespesa = typeof DADOS_VAZIOS
+
+const centavos = (v: number) => Math.round(v * 100) / 100
+
+/** Erro dos itens: categoria e valor em cada um e soma igual ao total da conta */
+export function erroItens(itens: ItemDespesaForm[], total: number) {
+  if (!itens.length) return null
+  if (itens.some((i) => !i.categoriaId || !(i.valor > 0)))
+    return 'Informe a categoria e o valor de cada item.'
+  const soma = centavos(itens.reduce((s, i) => s + i.valor, 0))
+  return Math.abs(soma - centavos(total)) > 0.001
+    ? `A soma dos itens (${formatBRL(soma)}) deve ser igual ao total (${formatBRL(total)}).`
+    : null
+}
+
+/** Itens da conta por categoria: cada compra da fatura do cartão na sua categoria */
+function ItensDespesaCampos({
+  itens,
+  total,
+  onChange,
+}: {
+  itens: ItemDespesaForm[]
+  total?: number
+  onChange: (itens: ItemDespesaForm[]) => void
+}) {
+  const { categorias } = useCadastros()
+  const ativas = categorias.filter((c) => c.ativo || itens.some((i) => i.categoriaId === c.id))
+  const mudar = (idx: number, parte: Partial<ItemDespesaForm>) =>
+    onChange(itens.map((i, j) => (j === idx ? { ...i, ...parte } : i)))
+  const novo = { categoriaId: '', descricao: '', valor: 0 }
+  const soma = itens.reduce((s, i) => s + i.valor, 0)
+  return (
+    <div className="space-y-2 rounded-lg border border-gray-200 p-3 sm:col-span-2">
+      <label className="flex items-center gap-2 text-sm font-medium text-gray-800">
+        <input
+          type="checkbox"
+          checked={itens.length > 0}
+          onChange={(e) => onChange(e.target.checked ? [novo] : [])}
+        />
+        Detalhar por categoria (ex.: fatura do cartão)
+      </label>
+      {itens.map((item, idx) => (
+        <div key={idx} className="grid grid-cols-[1fr_1fr_8rem_auto] items-end gap-2">
+          <Select
+            aria-label={`Categoria do item ${idx + 1}`}
+            value={item.categoriaId}
+            onChange={(e) => mudar(idx, { categoriaId: e.target.value })}
+          >
+            <option value="">Categoria</option>
+            {ativas.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.nome}
+              </option>
+            ))}
+          </Select>
+          <Input
+            aria-label={`Descrição do item ${idx + 1}`}
+            placeholder="Descrição (opcional)"
+            value={item.descricao}
+            onChange={(e) => mudar(idx, { descricao: e.target.value })}
+          />
+          <MoneyInput
+            aria-label={`Valor do item ${idx + 1}`}
+            value={item.valor}
+            onValueChange={(valor) => mudar(idx, { valor })}
+          />
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            aria-label={`Remover item ${idx + 1}`}
+            onClick={() => onChange(itens.filter((_, j) => j !== idx))}
+          >
+            ✕
+          </Button>
+        </div>
+      ))}
+      {itens.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            onClick={() => onChange([...itens, novo])}
+          >
+            Adicionar item
+          </Button>
+          <span className="text-gray-600">
+            Soma dos itens: <strong>{formatBRL(soma)}</strong>
+            {total !== undefined && <> de {formatBRL(total)}</>}
+          </span>
+        </div>
+      )}
+    </div>
+  )
+}
 
 /** Campos comuns da conta e do gasto (também usados na edição) */
 export function CamposDespesa({
   value,
   onChange,
+  total,
 }: {
   value: DadosDespesa
   onChange: (v: DadosDespesa) => void
+  // Total da conta, para conferir a soma dos itens por categoria
+  total?: number
 }) {
   const { categorias, centros } = useCadastros()
   const fornecedores = useFornecedores()
@@ -93,6 +201,11 @@ export function CamposDespesa({
       <div className="sm:col-span-2">
         <Input label="Observação" value={value.observacao} onChange={set('observacao')} />
       </div>
+      <ItensDespesaCampos
+        itens={value.itens}
+        total={total}
+        onChange={(itens) => onChange({ ...value, itens })}
+      />
     </div>
   )
 }
@@ -105,6 +218,11 @@ export function dadosParaApi(d: DadosDespesa) {
     fornecedorId: d.fornecedorId || null,
     responsavel: d.responsavel || null,
     observacao: d.observacao || null,
+    itens: d.itens.map((i) => ({
+      categoriaId: i.categoriaId,
+      descricao: i.descricao.trim() || null,
+      valor: i.valor,
+    })),
   }
 }
 
@@ -126,6 +244,7 @@ export function DespesaModal({
   const [primeiro, setPrimeiro] = useState(hojeISO())
   const [parcelas, setParcelas] = useState<ParcelaForm[] | null>(null)
   const [conta, setConta] = useState('')
+  const [conferindo, setConferindo] = useState(false)
   const [pagamento, setPagamento] = useState({
     data: hojeISO(),
     formaPagamento: 'PIX',
@@ -180,7 +299,43 @@ export function DespesaModal({
       ? 'Preencha a descrição e a categoria.'
       : lista.length === 0 || lista.some((p) => !(p.valor > 0) || !p.vencimento)
         ? 'Informe o valor e o vencimento de cada parcela.'
-        : null
+        : (erroItens(
+            dados.itens,
+            lista.reduce((s, p) => s + p.valor, 0),
+          ) ?? (gasto && !pagamento.comprovante ? 'Anexe o comprovante do pagamento.' : null))
+
+  // Aviso (não bloqueia): já existe conta/gasto com o mesmo fornecedor, valor e dia
+  async function confirmarDuplicadas() {
+    setConferindo(true)
+    try {
+      const { data } = await api.post<
+        {
+          descricao: string
+          numero: number
+          totalParcelas: number
+          valor: number
+          vencimento: string
+          pagoEm: string | null
+        }[]
+      >('/financeiro/despesas/possiveis-duplicadas', {
+        fornecedorId: dados.fornecedorId || undefined,
+        itens: lista.map((p) => ({ valor: p.valor, data: p.vencimento })),
+      })
+      if (!data.length) return true
+      const linhas = data.map(
+        (p) =>
+          `• ${descricaoParcela(p)}: ${formatBRL(p.valor)}, ${p.pagoEm ? `paga em ${formatDate(p.pagoEm)}` : `vence ${formatDate(p.vencimento)}`}`,
+      )
+      return window.confirm(
+        `Possível lançamento duplicado: já existe com o mesmo fornecedor, valor e data:\n\n${linhas.join('\n')}\n\nLançar mesmo assim?`,
+      )
+    } catch {
+      // A conferência é só um aviso: se falhar, não impede o lançamento
+      return true
+    } finally {
+      setConferindo(false)
+    }
+  }
 
   return (
     <Modal
@@ -194,10 +349,14 @@ export function DespesaModal({
         className="space-y-4"
         onSubmit={(e) => {
           e.preventDefault()
-          if (!erro) salvar.mutate()
+          if (!erro) confirmarDuplicadas().then((ok) => ok && salvar.mutate())
         }}
       >
-        <CamposDespesa value={dados} onChange={setDados} />
+        <CamposDespesa
+          value={dados}
+          onChange={setDados}
+          total={lista.reduce((s, p) => s + p.valor, 0)}
+        />
 
         {gasto ? (
           <div className="grid grid-cols-1 gap-3 rounded-lg border border-gray-200 p-3 sm:grid-cols-3">
@@ -336,7 +495,7 @@ export function DespesaModal({
           <Button type="button" variant="secondary" onClick={fechar}>
             Cancelar
           </Button>
-          <Button type="submit" disabled={!!erro || salvar.isPending}>
+          <Button type="submit" disabled={!!erro || salvar.isPending || conferindo}>
             {salvar.isPending ? 'Salvando...' : gasto ? 'Lançar gasto' : 'Salvar conta'}
           </Button>
         </div>
