@@ -109,4 +109,10 @@ export class CategoriasController {
   atualizar(@Param('id') id: string, @Body() dto: UpdateCategoriaDto) {
     return this.produtosService.atualizarCategoria(id, dto.nome);
   }
+
+  @Delete(':id')
+  @Roles(PapelUsuario.ADMINISTRADOR, PapelUsuario.ADMINISTRATIVO)
+  excluir(@Param('id') id: string) {
+    return this.produtosService.excluirCategoria(id);
+  }
 }

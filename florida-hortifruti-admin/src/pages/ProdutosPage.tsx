@@ -9,6 +9,7 @@ import {
   FileSpreadsheet,
   FileText,
   Search,
+  Tags,
 } from 'lucide-react'
 import { jsPDF } from 'jspdf'
 import autoTable from 'jspdf-autotable'
@@ -22,6 +23,7 @@ import { Modal } from '../components/ui/Modal'
 import { Input, MoneyInput, Select } from '../components/ui/Input'
 import { Paginacao } from '../components/ui/Paginacao'
 import { usePaginado } from '../lib/usePaginado'
+import { CategoriasProdutoModal } from './CategoriasProdutoModal'
 
 const EMPTY = {
   codigoInterno: '',
@@ -45,6 +47,7 @@ export function ProdutosPage() {
   const qc = useQueryClient()
   const [modal, setModal] = useState(false)
   const [modalHistorico, setModalHistorico] = useState(false)
+  const [modalCategorias, setModalCategorias] = useState(false)
   const [editando, setEditando] = useState<any>(null)
   const [form, setForm] = useState<any>(EMPTY)
   const [busca, setBusca] = useState('')
@@ -259,6 +262,9 @@ export function ProdutosPage() {
               disabled={produtosFiltrados.length === 0}
             >
               <FileText className="w-4 h-4" /> Exportar PDF
+            </Button>
+            <Button variant="secondary" onClick={() => setModalCategorias(true)}>
+              <Tags className="w-4 h-4" /> Categorias
             </Button>
             <Button onClick={abrirNovo}>
               <Plus className="w-4 h-4" /> Novo Produto
@@ -560,15 +566,15 @@ export function ProdutosPage() {
           </Select>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <MoneyInput
+              label="Custo (R$)"
+              value={form.custo}
+              onValueChange={(v) => set('custo', v)}
+            />
+            <MoneyInput
               label="Preço Sugerido (R$) *"
               value={form.precoSugerido}
               onValueChange={(v) => set('precoSugerido', v)}
               required
-            />
-            <MoneyInput
-              label="Custo (R$)"
-              value={form.custo}
-              onValueChange={(v) => set('custo', v)}
             />
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -650,6 +656,8 @@ export function ProdutosPage() {
           </div>
         )}
       </Modal>
+
+      <CategoriasProdutoModal open={modalCategorias} onClose={() => setModalCategorias(false)} />
     </div>
   )
 }

@@ -14,7 +14,7 @@ import { jsPDF } from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import ExcelJS from 'exceljs'
 import { api } from '../lib/api'
-import { formatBRL, formatDate } from '../lib/utils'
+import { formatBRL, formatDate, formatQtd, unidadeVenda } from '../lib/utils'
 import { PageHeader } from '../components/ui/PageHeader'
 import { Button } from '../components/ui/Button'
 import { Modal } from '../components/ui/Modal'
@@ -96,6 +96,8 @@ export function EstoquePage() {
   const listaProdutos = saldos.length > 0 ? saldos : produtos
   const nomeProduto = (id: string) =>
     listaProdutos.find((p: any) => (p.produtoId ?? p.id) === id)?.nome ?? 'Produto'
+  const unidadeDe = (id: string) =>
+    unidadeVenda(listaProdutos.find((p: any) => (p.produtoId ?? p.id) === id)?.unidadeVenda)
 
   const { data: historico = [] } = useQuery({
     queryKey: ['historico', produtoHistorico?.produtoId],
@@ -244,9 +246,9 @@ export function EstoquePage() {
       body: saldos.map((s: any) => [
         s.nome ?? '',
         s.unidadeVenda ?? '',
-        Number(s.saldoAtual ?? 0).toFixed(0),
+        formatQtd(s.saldoAtual ?? 0),
         s.custoCaixa != null ? formatBRL(s.custoCaixa) : '—',
-        Number(s.estoqueMinimo ?? 0).toFixed(0),
+        formatQtd(s.estoqueMinimo ?? 0),
         s.abaixoMinimo ? 'Abaixo do mínimo' : Number(s.saldoAtual) <= 0 ? 'Sem estoque' : 'Normal',
       ]),
       styles: { fontSize: 8, cellPadding: 2 },
@@ -317,7 +319,7 @@ export function EstoquePage() {
               <p
                 className={`text-2xl font-bold ${Number(s.saldoAtual) <= 0 ? 'text-red-600' : s.abaixoMinimo ? 'text-amber-700' : 'text-gray-900'}`}
               >
-                {Number(s.saldoAtual).toFixed(0)}
+                {formatQtd(s.saldoAtual)}
               </p>
               <p className="text-xs text-gray-400">{s.unidadeVenda}</p>
               {s.custoCaixa != null && (
@@ -413,6 +415,7 @@ export function EstoquePage() {
               const preview = rateio.find(
                 (r) => r.produtoId === item.produtoId && r.quantidade === Number(item.quantidade),
               )
+              const un = unidadeDe(item.produtoId)
               return (
                 <div key={index} className="rounded-xl border border-gray-200 p-3 space-y-3">
                   <div className="flex items-start gap-3">
@@ -450,22 +453,23 @@ export function EstoquePage() {
                   </div>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <Input
-                      label="Quantidade (caixas) *"
+                      label={`Quantidade (${un.plural}) *`}
                       type="number"
-                      min="1"
+                      min={un.fracionada ? '0.01' : '1'}
+                      step={un.fracionada ? '0.01' : '1'}
                       required
                       value={item.quantidade}
                       onChange={(e) => atualizarItem(index, { quantidade: e.target.value })}
                     />
                     <MoneyInput
-                      label="Valor do produto (por caixa) *"
+                      label={`Valor do produto (por ${un.nome}) *`}
                       required
                       value={item.valorProduto}
                       onValueChange={(valorProduto) => atualizarItem(index, { valorProduto })}
                     />
                     <div className="sm:col-span-2">
                       <MoneyInput
-                        label="Preço sugerido de venda (por caixa)"
+                        label={`Preço sugerido de venda (por ${un.nome})`}
                         value={item.precoSugeridoVenda}
                         onValueChange={(precoSugeridoVenda) =>
                           atualizarItem(index, { precoSugeridoVenda })
@@ -479,7 +483,7 @@ export function EstoquePage() {
                   </div>
                   {preview && (
                     <p className="text-xs text-gray-500">
-                      {preview.quantidade} cx × {formatBRL(item.valorProduto)} ={' '}
+                      {preview.quantidade} {un.sigla} × {formatBRL(item.valorProduto)} ={' '}
                       <strong className="text-gray-800">{formatBRL(preview.valorProduto)}</strong>
                     </p>
                   )}
@@ -492,8 +496,8 @@ export function EstoquePage() {
             <div className="rounded-xl border border-green-100 bg-green-50 px-4 py-3 space-y-2">
               {rateio.map((item) => (
                 <p key={`${item.produtoId}-${item.quantidade}`} className="text-xs text-gray-600">
-                  {nomeProduto(item.produtoId)}: {item.quantidade} cx ×{' '}
-                  {formatBRL(item.valorUnitario)} = {formatBRL(item.valorProduto)}
+                  {nomeProduto(item.produtoId)}: {item.quantidade} {unidadeDe(item.produtoId).sigla}{' '}
+                  × {formatBRL(item.valorUnitario)} = {formatBRL(item.valorProduto)}
                 </p>
               ))}
               <div className="flex items-end justify-between gap-2 border-t border-green-200 pt-2">
@@ -560,13 +564,14 @@ export function EstoquePage() {
             {lotesAjuste.map((l: any) => (
               <option key={l.id} value={l.id}>
                 {formatDate(l.dataEntrada).slice(0, 5)} - lote {l.numero} • saldo{' '}
-                {Number(l.quantidadeDisponivel).toFixed(0)} cx
+                {formatQtd(l.quantidadeDisponivel)} cx
               </option>
             ))}
           </Select>
           <Input
             label="Quantidade (positivo = entrada, negativo = saída) *"
             type="number"
+            step={unidadeDe(formAjuste.produtoId).fracionada ? '0.01' : '1'}
             value={formAjuste.quantidade}
             onChange={(e) => setFormAjuste((f) => ({ ...f, quantidade: e.target.value }))}
             required
@@ -636,7 +641,7 @@ export function EstoquePage() {
                       className={`text-sm font-semibold ${qtd > 0 ? 'text-green-700' : 'text-red-600'}`}
                     >
                       {qtd > 0 ? '+' : ''}
-                      {qtd.toFixed(0)} cx
+                      {formatQtd(qtd)} cx
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
@@ -673,7 +678,7 @@ export function EstoquePage() {
                             key={item.id}
                             className={`text-xs ${atual ? 'font-semibold text-gray-800' : 'text-gray-600'}`}
                           >
-                            {item.produto?.nome}: {Number(item.quantidade).toFixed(0)} cx ×{' '}
+                            {item.produto?.nome}: {formatQtd(item.quantidade)} cx ×{' '}
                             {formatBRL(unitarioCompra(item))} = {formatBRL(valorLinhaCompra(item))}
                             {atual ? ' · este produto' : ''}
                           </p>

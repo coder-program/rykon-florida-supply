@@ -100,6 +100,19 @@ describe('ProdutosService', () => {
     await expect(service.atualizarCategoria('c', 'x')).rejects.toThrow('Categoria não encontrada');
   });
 
+  it('exclui categoria só sem produtos', async () => {
+    prisma.categoria.findUnique.mockResolvedValue({ id: 'c', _count: { produtos: 2 } });
+    await expect(service.excluirCategoria('c')).rejects.toThrow('2 produto(s)');
+    expect(prisma.categoria.delete).not.toHaveBeenCalled();
+
+    prisma.categoria.findUnique.mockResolvedValue({ id: 'c', _count: { produtos: 0 } });
+    expect(await service.excluirCategoria('c')).toEqual({ ok: true });
+    expect(prisma.categoria.delete).toHaveBeenCalledWith({ where: { id: 'c' } });
+
+    prisma.categoria.findUnique.mockResolvedValue(null);
+    await expect(service.excluirCategoria('x')).rejects.toThrow('Categoria não encontrada');
+  });
+
   it('preço por cliente guarda o anterior no histórico', async () => {
     prisma.produto.findUnique.mockResolvedValue({ id: 'p', precoSugerido: 10 });
     prisma.precoCliente.upsert.mockResolvedValue({ precoUnitario: 9 });

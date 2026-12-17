@@ -122,7 +122,10 @@ export class ProdutosService {
   }
 
   listarCategorias() {
-    return this.prisma.categoria.findMany({ orderBy: { nome: 'asc' } });
+    return this.prisma.categoria.findMany({
+      orderBy: { nome: 'asc' },
+      include: { _count: { select: { produtos: true } } },
+    });
   }
 
   async criarCategoria(nome: string) {
@@ -135,6 +138,21 @@ export class ProdutosService {
     const categoria = await this.prisma.categoria.findUnique({ where: { id } });
     if (!categoria) throw new NotFoundException('Categoria não encontrada');
     return this.prisma.categoria.update({ where: { id }, data: { nome: nome.trim() } });
+  }
+
+  async excluirCategoria(id: string) {
+    const categoria = await this.prisma.categoria.findUnique({
+      where: { id },
+      include: { _count: { select: { produtos: true } } },
+    });
+    if (!categoria) throw new NotFoundException('Categoria não encontrada');
+    if (categoria._count.produtos > 0) {
+      throw new ConflictException(
+        `A categoria tem ${categoria._count.produtos} produto(s). Mude a categoria deles antes de excluir.`,
+      );
+    }
+    await this.prisma.categoria.delete({ where: { id } });
+    return { ok: true };
   }
 
   async definirPrecoCliente(

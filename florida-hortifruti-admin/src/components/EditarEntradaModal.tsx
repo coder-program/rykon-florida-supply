@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
-import { formatBRL, formatDate } from '../lib/utils'
+import { formatBRL, formatDate, formatQtd, unidadeVenda } from '../lib/utils'
 import { previewRateio } from '../lib/rateio'
 import { Modal } from './ui/Modal'
 import { Button } from './ui/Button'
@@ -188,6 +188,10 @@ export function EditarEntradaModal({
               const novo = rateio[index]
               const mudou = novo && Math.abs(novo.custoCaixa - item.custoUnitarioFinal) >= 0.005
               const vendidas = item.lote?.quantidadeVendida ?? 0
+              const produtoId = form.produtos[item.id] ?? item.produto.id
+              const { fracionada } = unidadeVenda(
+                produtos.find((p: any) => p.id === produtoId)?.unidadeVenda,
+              )
               return (
                 <div key={item.id} className="rounded-xl border border-gray-200 p-3 space-y-2">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -196,9 +200,9 @@ export function EditarEntradaModal({
                       {item.lote
                         ? `${formatDate(item.lote.dataEntrada).slice(0, 5)} - lote ${item.lote.numero} · `
                         : ''}
-                      {item.quantidade.toFixed(0)} cx
+                      {formatQtd(item.quantidade)} cx
                       {item.lote && item.lote.quantidadeVendida > 0
-                        ? ` · ${item.lote.quantidadeVendida.toFixed(0)} cx já vendidas`
+                        ? ` · ${formatQtd(item.lote.quantidadeVendida)} cx já vendidas`
                         : ''}
                     </p>
                   </div>
@@ -225,8 +229,8 @@ export function EditarEntradaModal({
                     </Select>
                     <Input
                       type="number"
-                      min={Math.max(1, vendidas)}
-                      step="1"
+                      min={fracionada ? Math.max(0.01, vendidas) : Math.max(1, vendidas)}
+                      step={fracionada ? '0.01' : '1'}
                       required
                       label="Quantidade (cx) *"
                       value={form.quantidades[item.id] ?? String(item.quantidade)}

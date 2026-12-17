@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Plus, Pencil, ListTree, Receipt, Trash2 } from 'lucide-react'
 import { api } from '../lib/api'
-import { formatBRL, formatDate, formatDateTime } from '../lib/utils'
+import { formatBRL, formatDate, formatDateTime, formatQtd, unidadeVenda } from '../lib/utils'
 import { PageHeader } from '../components/ui/PageHeader'
 import { Button } from '../components/ui/Button'
 import { Modal } from '../components/ui/Modal'
@@ -182,6 +182,8 @@ export function LotesPage() {
       itens: f.itens.map((item, i) => (i === index ? { ...item, ...dados } : item)),
     }))
   const nomeDoProduto = (id: string) => produtos.find((p: any) => p.id === id)?.nome
+  const unidadeDe = (id: string) =>
+    unidadeVenda(produtos.find((p: any) => p.id === id)?.unidadeVenda)
   const itensPreenchidos = form.itens.filter((i) => i.produtoId && Number(i.quantidade) > 0)
 
   const totalDisponivel = lotes.reduce((acc, l) => acc + l.quantidadeDisponivel, 0)
@@ -226,10 +228,10 @@ export function LotesPage() {
           </Select>
           <div className="flex items-end gap-4 text-sm text-gray-600">
             <p>
-              Disponível <strong className="text-gray-900">{totalDisponivel.toFixed(0)} cx</strong>
+              Disponível <strong className="text-gray-900">{formatQtd(totalDisponivel)} cx</strong>
             </p>
             <p>
-              Vendido <strong className="text-gray-900">{totalVendido.toFixed(0)} cx</strong>
+              Vendido <strong className="text-gray-900">{formatQtd(totalVendido)} cx</strong>
             </p>
           </div>
         </div>
@@ -259,12 +261,12 @@ export function LotesPage() {
                     {lote.produto.nome}
                     {lote.observacao && <p className="text-xs text-gray-400">{lote.observacao}</p>}
                   </td>
-                  <td className="px-4 py-3 text-right">{lote.quantidadeInicial.toFixed(0)}</td>
-                  <td className="px-4 py-3 text-right">{lote.quantidadeVendida.toFixed(0)}</td>
+                  <td className="px-4 py-3 text-right">{formatQtd(lote.quantidadeInicial)}</td>
+                  <td className="px-4 py-3 text-right">{formatQtd(lote.quantidadeVendida)}</td>
                   <td className="px-4 py-3 text-right">
                     {lote.quantidadeDisponivel > 0 ? (
                       <strong className="text-green-700">
-                        {lote.quantidadeDisponivel.toFixed(0)} cx
+                        {formatQtd(lote.quantidadeDisponivel)} cx
                       </strong>
                     ) : (
                       <Badge className="bg-gray-100 text-gray-600">Esgotado</Badge>
@@ -302,7 +304,7 @@ export function LotesPage() {
                           onClick={() => {
                             if (
                               confirm(
-                                `Remover o lote ${lote.numero} de ${lote.produto.nome}? As ${lote.quantidadeInicial.toFixed(0)} cx saem do estoque.`,
+                                `Remover o lote ${lote.numero} de ${lote.produto.nome}? As ${formatQtd(lote.quantidadeInicial)} cx saem do estoque.`,
                               )
                             )
                               excluir.mutate(lote.id)
@@ -411,22 +413,23 @@ export function LotesPage() {
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <Input
-                  label="Quantidade (caixas) *"
+                  label={`Quantidade (${unidadeDe(item.produtoId).plural}) *`}
                   type="number"
-                  min="1"
+                  min={unidadeDe(item.produtoId).fracionada ? '0.01' : '1'}
+                  step={unidadeDe(item.produtoId).fracionada ? '0.01' : '1'}
                   required
                   value={item.quantidade}
                   onChange={(e) => mudarItem(index, { quantidade: e.target.value })}
                 />
                 <MoneyInput
-                  label="Valor por caixa *"
+                  label={`Valor por ${unidadeDe(item.produtoId).nome} *`}
                   required
                   value={item.valorProduto}
                   onValueChange={(valorProduto) => mudarItem(index, { valorProduto })}
                 />
               </div>
               <MoneyInput
-                label="Preço sugerido de venda (por caixa)"
+                label={`Preço sugerido de venda (por ${unidadeDe(item.produtoId).nome})`}
                 value={item.precoSugeridoVenda}
                 onValueChange={(precoSugeridoVenda) => mudarItem(index, { precoSugeridoVenda })}
               />
@@ -456,7 +459,7 @@ export function LotesPage() {
               {itensPreenchidos.map((item, i) => (
                 <li key={i}>
                   {form.dataLote.split('-').reverse().slice(0, 2).join('/')} - lote{' '}
-                  {form.numeroLote || '?'} - {item.quantidade} caixas{' '}
+                  {form.numeroLote || '?'} - {item.quantidade} {unidadeDe(item.produtoId).plural}{' '}
                   {nomeDoProduto(item.produtoId)} - {formatBRL(item.valorProduto)}
                 </li>
               ))}
@@ -555,11 +558,11 @@ export function LotesPage() {
               <div className="shrink-0 text-right">
                 <strong className={m.tipo === 'SAIDA' ? 'text-red-600' : 'text-green-700'}>
                   {m.tipo === 'SAIDA' ? '−' : '+'}
-                  {m.quantidade.toFixed(0)} cx
+                  {formatQtd(m.quantidade)} cx
                 </strong>
                 {m.saldoAntes != null && (
                   <p className="text-xs text-gray-500">
-                    saldo {m.saldoAntes.toFixed(0)} → {m.saldoDepois?.toFixed(0)}
+                    saldo {formatQtd(m.saldoAntes)} → {formatQtd(m.saldoDepois)}
                   </p>
                 )}
               </div>

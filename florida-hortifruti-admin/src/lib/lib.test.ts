@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { rotasPermitidas } from './permissoes'
 import { previewRateio } from './rateio'
 import { valorPorExtenso } from './recibo'
-import { formatBRLInput, pagoParcialmente, parseBRLInput, statusPedidoVisivel } from './utils'
+import {
+  formatBRLInput,
+  formatQtd,
+  pagoParcialmente,
+  parseBRLInput,
+  statusPedidoVisivel,
+} from './utils'
 
 describe('valores em reais', () => {
   it('lê o que é digitado como centavos', () => {
@@ -14,6 +20,11 @@ describe('valores em reais', () => {
     expect(formatBRLInput(1200.5)).toBe('1.200,50')
     expect(formatBRLInput('')).toBe('')
   })
+})
+
+it('quantidade de estoque não arredonda (kg)', () => {
+  expect(formatQtd(12.5)).toBe('12,5')
+  expect(formatQtd('1200.00')).toBe('1200')
 })
 
 describe('pagoParcialmente', () => {

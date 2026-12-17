@@ -123,3 +123,21 @@ export function pagoParcialmente(p: {
 }) {
   return p.statusPagamento !== 'PAGO' && (p.pagamentos ?? []).some((x) => Number(x.valor) > 0)
 }
+
+// Unidade de venda do produto nos campos de quantidade e preço da entrada (padrão: caixa)
+const UNIDADES_VENDA: Record<string, { nome: string; plural: string; sigla: string }> = {
+  CAIXA: { nome: 'caixa', plural: 'caixas', sigla: 'cx' },
+  KG: { nome: 'kg', plural: 'kg', sigla: 'kg' },
+  UNIDADE: { nome: 'unidade', plural: 'unidades', sigla: 'un' },
+  SACO: { nome: 'saco', plural: 'sacos', sigla: 'sc' },
+  BANDEJA: { nome: 'bandeja', plural: 'bandejas', sigla: 'bdj' },
+  DUZIA: { nome: 'dúzia', plural: 'dúzias', sigla: 'dz' },
+}
+export function unidadeVenda(u?: string | null) {
+  return { ...(UNIDADES_VENDA[u ?? ''] ?? UNIDADES_VENDA.CAIXA), fracionada: u === 'KG' }
+}
+
+/** Quantidade de estoque sem arredondar: 12 ou 12,5 (produto vendido por kg) */
+export function formatQtd(v: number | string | null | undefined) {
+  return Number(v ?? 0).toLocaleString('pt-BR', { maximumFractionDigits: 2, useGrouping: false })
+}
